@@ -1,0 +1,22 @@
+# Lista blanca: solo se trackea lo esencial para instalar, correr y probar LuGen.
+/*
+!/.gitignore
+!/.gitattributes
+!/.dockerignore
+!/.python-version
+!/.env.example
+!/LICENSE
+!/NOTICE
+!/README.md
+!/pyproject.toml
+!/uv.lock
+!/Dockerfile
+!/compose.yaml
+!/src/
+!/tests/
+!/.github/
+/.github/*
+!/.github/workflows/
+
+__pycache__/
+*.py[cod]
