@@ -4,6 +4,7 @@ import typer
 
 from lugen import __version__
 from lugen.core.config import get_settings
+from lugen.core.db import check_database
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -33,3 +34,8 @@ def config() -> None:
     db = settings.database_url.hosts()[0]
     typer.echo(f"env: {settings.env}")
     typer.echo(f"database: {db['host']}:{db['port']}{settings.database_url.path}")
+    problem = check_database(str(settings.database_url))
+    if problem is not None:
+        typer.echo(f"database status: error: {problem}")
+        raise typer.Exit(code=1)
+    typer.echo("database status: ok")
