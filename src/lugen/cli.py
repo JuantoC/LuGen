@@ -1,6 +1,7 @@
 from typing import Annotated
 
 import typer
+from pydantic import ValidationError
 
 from lugen import __version__
 from lugen.core.config import get_settings
@@ -30,7 +31,12 @@ def main(
 @app.command()
 def config() -> None:
     """Muestra la configuración efectiva, sin secretos."""
-    settings = get_settings()
+    try:
+        settings = get_settings()
+    except ValidationError as error:
+        for detail in error.errors(include_input=False):
+            typer.echo(f"config error: LUGEN_DATABASE_URL: {detail['msg']}")
+        raise typer.Exit(code=1) from None
     db = settings.database_url.hosts()[0]
     typer.echo(f"env: {settings.env}")
     typer.echo(f"database: {db['host']}:{db['port']}{settings.database_url.path}")
