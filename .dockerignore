@@ -1,9 +1,5 @@
 *
-!src/
-!pyproject.toml
-!uv.lock
-!README.md
-!LICENSE
-!NOTICE
-!.python-version
-**/__pycache__/
+!go.mod
+!go.sum
+!cmd/
+!internal/

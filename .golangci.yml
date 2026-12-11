@@ -1,0 +1,169 @@
+version: "2"
+
+run:
+  build-tags:
+    - integration
+    - e2e
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - depguard
+    - dupl
+    - errorlint
+    - gochecknoglobals
+    - gochecknoinits
+    - gocognit
+    - gocyclo
+    - gosec
+    - iface
+    - ireturn
+    - modernize
+    - noctx
+    - nolintlint
+    - revive
+    - testpackage
+    - thelper
+    - usetesting
+    - wrapcheck
+  settings:
+    gocyclo:
+      min-complexity: 5
+    gocognit:
+      min-complexity: 5
+    revive:
+      rules:
+        - name: argument-limit
+          arguments: [5]
+        - name: function-length
+          arguments: [50, 0]
+    dupl:
+      threshold: 100
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    depguard:
+      rules:
+        core:
+          files:
+            - "**/internal/core/**"
+          deny:
+            - pkg: github.com/JuantoC/LuGen/internal/cli
+              desc: el núcleo no importa la CLI
+            - pkg: github.com/JuantoC/LuGen/internal/stages
+              desc: el núcleo no importa etapas
+        ingest:
+          files:
+            - "**/internal/stages/ingest/**"
+          deny:
+            - pkg: github.com/JuantoC/LuGen/internal/cli
+              desc: una etapa no importa la CLI
+            - pkg: github.com/JuantoC/LuGen/internal/stages/filter
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/script
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/voice
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/render
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/publish
+              desc: una etapa no importa otra; se hablan por la base y la cola
+        filter:
+          files:
+            - "**/internal/stages/filter/**"
+          deny:
+            - pkg: github.com/JuantoC/LuGen/internal/cli
+              desc: una etapa no importa la CLI
+            - pkg: github.com/JuantoC/LuGen/internal/stages/ingest
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/script
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/voice
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/render
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/publish
+              desc: una etapa no importa otra; se hablan por la base y la cola
+        script:
+          files:
+            - "**/internal/stages/script/**"
+          deny:
+            - pkg: github.com/JuantoC/LuGen/internal/cli
+              desc: una etapa no importa la CLI
+            - pkg: github.com/JuantoC/LuGen/internal/stages/ingest
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/filter
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/voice
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/render
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/publish
+              desc: una etapa no importa otra; se hablan por la base y la cola
+        voice:
+          files:
+            - "**/internal/stages/voice/**"
+          deny:
+            - pkg: github.com/JuantoC/LuGen/internal/cli
+              desc: una etapa no importa la CLI
+            - pkg: github.com/JuantoC/LuGen/internal/stages/ingest
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/filter
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/script
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/render
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/publish
+              desc: una etapa no importa otra; se hablan por la base y la cola
+        render:
+          files:
+            - "**/internal/stages/render/**"
+          deny:
+            - pkg: github.com/JuantoC/LuGen/internal/cli
+              desc: una etapa no importa la CLI
+            - pkg: github.com/JuantoC/LuGen/internal/stages/ingest
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/filter
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/script
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/voice
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/publish
+              desc: una etapa no importa otra; se hablan por la base y la cola
+        publish:
+          files:
+            - "**/internal/stages/publish/**"
+          deny:
+            - pkg: github.com/JuantoC/LuGen/internal/cli
+              desc: una etapa no importa la CLI
+            - pkg: github.com/JuantoC/LuGen/internal/stages/ingest
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/filter
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/script
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/voice
+              desc: una etapa no importa otra; se hablan por la base y la cola
+            - pkg: github.com/JuantoC/LuGen/internal/stages/render
+              desc: una etapa no importa otra; se hablan por la base y la cola
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - dupl
+          - wrapcheck
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/JuantoC/LuGen

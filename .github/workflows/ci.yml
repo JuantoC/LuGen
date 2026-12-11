@@ -14,15 +14,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.2.0
+      - uses: actions/setup-go@v7
         with:
-          version: "0.11.16"
-          enable-cache: true
-      - run: uv sync --locked
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run complexipy src
-      - run: uv run lint-imports
+          go-version-file: go.mod
+      - run: go mod tidy -diff
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   tests:
     runs-on: ubuntu-latest
@@ -43,14 +42,20 @@ jobs:
           --health-retries 10
     env:
       LUGEN_TEST_DATABASE_URL: postgresql://lugen:lugen@localhost:5432/lugen_test
+      COV: ${{ github.workspace }}/.cobertura
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.2.0
+      - uses: actions/setup-go@v7
         with:
-          version: "0.11.16"
-          enable-cache: true
-      - run: uv sync --locked
-      - run: uv run coverage run -a -m pytest tests/unit
-      - run: uv run coverage run -a -m pytest tests/integration
-      - run: uv run coverage run -a -m pytest tests/e2e
-      - run: uv run coverage report
+          go-version-file: go.mod
+      - run: mkdir -p "$COV/unit" "$COV/integration" "$COV/e2e"
+      - name: unitarios
+        run: go test -race -covermode=atomic -coverpkg=./... ./... -args -test.gocoverdir="$COV/unit"
+      - name: integración
+        run: go test -tags integration -p 1 -covermode=atomic -coverpkg=./... ./... -args -test.gocoverdir="$COV/integration"
+      - name: e2e
+        run: GOCOVERDIR="$COV/e2e" go test -tags e2e -p 1 ./e2e/...
+      - name: cobertura
+        run: |
+          go tool covdata textfmt -i="$COV/unit,$COV/integration,$COV/e2e" -o cobertura.out
+          go tool cover -func=cobertura.out | awk '/^total:/ { sub("%", "", $3); print "cobertura total: " $3 "%"; if ($3 + 0 < 75) exit 1 }'
