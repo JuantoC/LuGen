@@ -51,8 +51,8 @@ El estilo visual y la voz se eligen durante la construcción, comparando opcione
 
 ## Con qué está hecho
 
-Python, Postgres y FFmpeg, en una sola imagen de Docker pensada para correr bajo demanda: arranca, procesa
-lo pendiente y se apaga.
+Go, Postgres y FFmpeg. LuGen es un solo binario en una imagen de Docker pensada para correr bajo demanda:
+arranca, procesa lo pendiente y se apaga. La cola de trabajo vive en el mismo Postgres, con River.
 
 El código se escribe con un pipeline de agentes de IA con reglas estrictas: los tests salen de criterios de
 aceptación y los escribe un agente distinto del que implementa, y todo cambio pasa por revisión y por topes
@@ -60,8 +60,8 @@ de complejidad y cobertura antes de entrar.
 
 ## Para desarrollar
 
-- [`src/README.md`](src/README.md): instalación, configuración y estructura del código.
-- [`tests/README.md`](tests/README.md): cómo se prueba y cómo correr los tests.
+- [`internal/README.md`](internal/README.md): instalación, estructura del código y calidad.
+- [`e2e/README.md`](e2e/README.md): cómo se prueba y cómo correr los tests.
 
 ## Licencia
 

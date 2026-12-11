@@ -1,0 +1,4 @@
+# lugen --help describes the tool and exits cleanly.
+exec lugen --help
+stdout 'turns recent scientific papers into short videos'
+! stderr .

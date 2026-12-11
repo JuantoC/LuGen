@@ -5,8 +5,8 @@ on:
     paths:
       - Dockerfile
       - .dockerignore
-      - pyproject.toml
-      - uv.lock
+      - go.mod
+      - go.sum
       - .github/workflows/imagen.yml
   workflow_dispatch:
 

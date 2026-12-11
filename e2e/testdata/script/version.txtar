@@ -1,0 +1,3 @@
+# lugen --version prints the release number.
+exec lugen --version
+stdout '^lugen version 0\.1\.0$'

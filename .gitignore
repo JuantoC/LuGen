@@ -3,22 +3,23 @@
 !/.gitignore
 !/.gitattributes
 !/.dockerignore
-!/.python-version
 !/.env.example
 !/LICENSE
 !/NOTICE
 !/README.md
-!/pyproject.toml
-!/uv.lock
+!/go.mod
+!/go.sum
+!/.golangci.yml
 !/Dockerfile
 !/compose.yaml
-!/src/
-!/tests/
+!/cmd/
+!/internal/
+!/e2e/
 !/.github/
 /.github/*
 !/.github/workflows/
 
-# Nunca, aunque esté dentro de una carpeta habilitada (src/, tests/, .github/workflows/).
+# Nunca, aunque esté dentro de una carpeta habilitada (cmd/, internal/, e2e/, .github/workflows/).
 # Va después de la lista blanca para que le gane.
 
 # Secretos: el repo es público. Las credenciales de YouTube (OAuth) y los tokens viven fuera del repo.
@@ -33,19 +34,16 @@ credentials*.json
 token*.json
 
 # Salidas y cachés de herramientas
-__pycache__/
-*.py[cod]
-.coverage
-.coverage.*
+*.out
 *.log
 *.sqlite3
 
 # Medios generados: los videos y audios del pipeline no van en el código
-/src/**/*.mp4
-/src/**/*.mov
-/src/**/*.webm
-/src/**/*.mp3
-/src/**/*.wav
+/internal/**/*.mp4
+/internal/**/*.mov
+/internal/**/*.webm
+/internal/**/*.mp3
+/internal/**/*.wav
 
 # Editores y sistema
 .DS_Store
