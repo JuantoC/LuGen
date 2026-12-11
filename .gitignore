@@ -18,5 +18,36 @@
 /.github/*
 !/.github/workflows/
 
+# Nunca, aunque esté dentro de una carpeta habilitada (src/, tests/, .github/workflows/).
+# Va después de la lista blanca para que le gane.
+
+# Secretos: el repo es público. Las credenciales de YouTube (OAuth) y los tokens viven fuera del repo.
+.env
+.env.*
+!/.env.example
+*.pem
+*.key
+*.p12
+client_secret*.json
+credentials*.json
+token*.json
+
+# Salidas y cachés de herramientas
 __pycache__/
 *.py[cod]
+.coverage
+.coverage.*
+*.log
+*.sqlite3
+
+# Medios generados: los videos y audios del pipeline no van en el código
+/src/**/*.mp4
+/src/**/*.mov
+/src/**/*.webm
+/src/**/*.mp3
+/src/**/*.wav
+
+# Editores y sistema
+.DS_Store
+*.swp
+*~
