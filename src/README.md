@@ -62,12 +62,15 @@ llega con la próxima etapa del núcleo.
 
 ## Calidad
 
-CI (GitHub Actions) corre tres jobs en paralelo, cada uno un check del PR:
+CI (GitHub Actions) corre dos jobs en paralelo en cada PR, y los dos tienen que pasar para mergear:
 
 - `calidad`: lint, formato, complejidad y contratos de capas. No necesita base.
 - `tests`: unitarios, integración y e2e contra Postgres, en ese orden; si falla un nivel, los siguientes no
   corren. La cobertura se suma entre los tres y se mide al final.
-- `imagen`: el build de Docker y `lugen --help` dentro de la imagen.
+
+La imagen (`imagen.yml`: build de Docker y `lugen --help` adentro) corre sola cuando el PR toca el
+`Dockerfile`, `.dockerignore`, `pyproject.toml` o `uv.lock`, y a mano con
+`gh workflow run imagen.yml --ref <rama>`.
 
 Antes de abrir un PR:
 
