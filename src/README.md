@@ -50,6 +50,9 @@ Monolito modular: un paquete, `lugen`, y una etapa por módulo.
   medida que se construyen. Una etapa no importa a otra: se comunican por la base y la cola.
 - `lugen/cli.py`: la CLI (`lugen`).
 
+Las capas van de arriba hacia abajo: la CLI usa etapas y núcleo, las etapas usan el núcleo, y el núcleo no
+importa a nadie de arriba. Lo controlan los contratos de import-linter en `pyproject.toml` (`lint-imports`).
+
 ## Base de datos y migraciones
 
 Postgres guarda el estado de cada pieza de contenido (`content_items`). Las migraciones viven en
@@ -59,10 +62,16 @@ llega con la próxima etapa del núcleo.
 
 ## Calidad
 
-CI (GitHub Actions) corre lint, formato, complejidad, la suite completa contra Postgres y el build de la
-imagen. Antes de abrir un PR:
+CI (GitHub Actions) corre tres jobs en paralelo, cada uno un check del PR:
+
+- `calidad`: lint, formato, complejidad y contratos de capas. No necesita base.
+- `tests`: unitarios, integración y e2e contra Postgres, en ese orden; si falla un nivel, los siguientes no
+  corren. La cobertura se suma entre los tres y se mide al final.
+- `imagen`: el build de Docker y `lugen --help` dentro de la imagen.
+
+Antes de abrir un PR:
 
 ```bash
-uv run ruff check . && uv run ruff format --check . && uv run complexipy src
+uv run ruff check . && uv run ruff format --check . && uv run complexipy src && uv run lint-imports
 uv run coverage run -m pytest && uv run coverage report
 ```

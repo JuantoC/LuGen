@@ -5,11 +5,13 @@ escrito el código.
 
 ## Niveles
 
+CI los corre en este orden, de lo más barato a lo más caro: unitarios, integración y e2e.
+
 | Carpeta | Qué prueba | Necesita Postgres |
 |---|---|---|
 | `tests/e2e/` | La CLI de punta a punta, como la usaría alguien | Sí |
 | `tests/integration/` | Las piezas contra servicios reales: migraciones y base | Sí |
-| `tests/` (raíz) | Unitarios: lógica aislada, sin servicios | No |
+| `tests/unit/` | Lógica aislada, sin servicios | No |
 
 La base nunca se simula: los tests de integración y e2e van contra un Postgres real.
 
@@ -18,7 +20,7 @@ La base nunca se simula: los tests de integración y e2e van contra un Postgres 
 ```bash
 docker compose up -d db                                          # Postgres, con lugen_test si el volumen es nuevo
 uv run pytest                                                    # toda la suite
-uv run pytest --ignore=tests/integration --ignore=tests/e2e      # solo unitarios, sin base
+uv run pytest tests/unit                                         # solo unitarios, sin base
 uv run coverage run -m pytest && uv run coverage report          # con cobertura (piso: 75 %)
 ```
 

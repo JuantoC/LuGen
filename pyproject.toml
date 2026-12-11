@@ -21,6 +21,7 @@ lugen = "lugen.cli:app"
 dev = [
     "complexipy>=9.0.0",
     "coverage>=7.18.0",
+    "import-linter>=2.17",
     "pytest>=8.3",
     "ruff>=0.9",
 ]
@@ -47,6 +48,19 @@ max-statements = 50
 
 [tool.complexipy]
 max-complexity-allowed = 5
+
+[tool.importlinter]
+root_package = "lugen"
+
+[[tool.importlinter.contracts]]
+name = "capas"
+type = "layers"
+layers = ["lugen.cli", "(lugen.stages)", "lugen.core"]
+
+[[tool.importlinter.contracts]]
+name = "etapas independientes"
+type = "independence"
+modules = ["lugen.stages.*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
