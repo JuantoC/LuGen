@@ -36,13 +36,14 @@ Si el volumen `pgdata` ya existía, la base de tests se crea una sola vez con
 ## Cobertura
 
 Cada nivel escribe sus datos en un directorio y `go tool covdata` los suma. Los e2e cuentan porque
-`e2e/main_test.go` compila `lugen` con `-cover` cuando `GOCOVERDIR` está definido.
+`e2e/main_test.go` compila `lugen` con `-cover` cuando `GOCOVERDIR` está definido. Los e2e van con
+`-count=1`: si el test no cambió, Go devuelve el resultado guardado sin correrlo y la cobertura no se escribe.
 
 ```bash
 mkdir -p cov/unit cov/integration cov/e2e
 go test -covermode=atomic -coverpkg=./... ./... -args -test.gocoverdir="$PWD/cov/unit"
 go test -tags integration -p 1 -covermode=atomic -coverpkg=./... ./... -args -test.gocoverdir="$PWD/cov/integration"
-GOCOVERDIR="$PWD/cov/e2e" go test -tags e2e -p 1 ./e2e/...
+GOCOVERDIR="$PWD/cov/e2e" go test -tags e2e -p 1 -count=1 ./e2e/...
 go tool covdata percent -i=cov/unit,cov/integration,cov/e2e
 ```
 
