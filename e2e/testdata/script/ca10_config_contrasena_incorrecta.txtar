@@ -1,0 +1,6 @@
+# CA10: the test database with a wrong password reports the error without that password.
+env LUGEN_DATABASE_URL=$TEST_DB_WRONG_PASSWORD_URL
+exitcode 1 lugen config
+stdout '\Aenv: dev\ndatabase: [^\n]+\ndatabase status: error: [^\n]+\n\z'
+! stdout contrasena-incorrecta
+! stderr contrasena-incorrecta

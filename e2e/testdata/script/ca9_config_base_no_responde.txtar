@@ -1,0 +1,7 @@
+# CA9: a valid configuration whose database does not answer reports the error on stdout,
+# in three lines, without the password, and exits 1.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+exitcode 1 lugen config
+stdout '\Aenv: dev\ndatabase: 127\.0\.0\.1:1/lugen\ndatabase status: error: [^\n]+\n\z'
+! stdout s3cr3t0
+! stderr s3cr3t0

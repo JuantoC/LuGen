@@ -1,0 +1,11 @@
+# CA1: with LUGEN_ENV unset and the test database reachable, lugen config prints the three lines,
+# the address without credentials, and nothing on stderr.
+exitcode 0 lugen config
+cmpenv stdout want.txt
+! stderr .
+! stdout ${TEST_DB_USERINFO@R}@
+
+-- want.txt --
+env: dev
+database: $TEST_DB_ADDRESS
+database status: ok

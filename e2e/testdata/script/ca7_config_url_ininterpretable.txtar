@@ -1,0 +1,6 @@
+# CA7: a URL that cannot be parsed is reported without its password.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@localhost:puerto/lugen
+exitcode 1 lugen config
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]+\n\z'
+! stderr s3cr3t0

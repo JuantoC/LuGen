@@ -12,11 +12,25 @@ cómo se prueba, en [`e2e/README.md`](../e2e/README.md).
 ## Instalación local
 
 ```bash
-cp .env.example .env              # configuración local (git la ignora)
 docker compose up -d db           # levanta Postgres
 go run ./cmd/lugen --help         # ejecuta la CLI
+go run ./cmd/lugen config         # muestra la configuración en uso y si la base responde
 go build -o lugen ./cmd/lugen     # o compila el binario
 ```
+
+## Configuración
+
+LuGen no lee el archivo `.env`: la configuración sale de dos variables de entorno, y una variable vacía o
+ausente toma su default, pensado para desarrollo local con el Postgres de Compose.
+
+| Variable | Valores | Default |
+|---|---|---|
+| `LUGEN_ENV` | `dev` o `prod` | `dev` |
+| `LUGEN_DATABASE_URL` | URL `postgres://` o `postgresql://` | `postgresql://lugen:lugen@localhost:5432/lugen` |
+
+`lugen config` muestra la configuración en uso (la dirección de la base, sin usuario ni contraseña) y si la
+base responde; termina con exit 1 si una variable es inválida o la base no responde. `.env.example` lista las
+variables por si querés exportarlas desde tu shell o pasarlas a Compose.
 
 ## Docker
 
