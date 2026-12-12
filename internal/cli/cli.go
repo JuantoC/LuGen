@@ -4,6 +4,7 @@ package cli
 import (
 	"context"
 	"io"
+	"io/fs"
 
 	"github.com/spf13/cobra"
 
@@ -12,10 +13,12 @@ import (
 
 const version = "0.1.0"
 
-// Deps is what main hands to the commands: the loaded configuration, its validation error and the writers.
+// Deps is what main hands to the commands: the loaded configuration, its validation error, the channel
+// profiles and the writers.
 type Deps struct {
 	Config    config.Config
 	ConfigErr error
+	Profiles  fs.FS
 	Stdout    io.Writer
 	Stderr    io.Writer
 }
@@ -39,6 +42,6 @@ func newRoot(deps Deps) *cobra.Command {
 		Version:      version,
 		SilenceUsage: true,
 	}
-	root.AddCommand(newConfigCmd(deps))
+	root.AddCommand(newConfigCmd(deps), newProfilesCmd(deps))
 	return root
 }

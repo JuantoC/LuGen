@@ -15,6 +15,7 @@ cómo se prueba, en [`e2e/README.md`](../e2e/README.md).
 docker compose up -d db           # levanta Postgres
 go run ./cmd/lugen --help         # ejecuta la CLI
 go run ./cmd/lugen config         # muestra la configuración en uso y si la base responde
+go run ./cmd/lugen profiles       # lista los perfiles de canal embebidos (no necesita base)
 go build -o lugen ./cmd/lugen     # o compila el binario
 ```
 
@@ -31,6 +32,23 @@ ausente toma su default, pensado para desarrollo local con el Postgres de Compos
 `lugen config` muestra la configuración en uso (la dirección de la base, sin usuario ni contraseña) y si la
 base responde; termina con exit 1 si una variable es inválida o la base no responde. `.env.example` lista las
 variables por si querés exportarlas desde tu shell o pasarlas a Compose.
+
+## Perfiles de canal
+
+Cada canal es un archivo `internal/core/profiles/channels/<nombre>.yaml`, embebido en el binario: el nombre
+del perfil es el del archivo sin `.yaml`. Campos:
+
+| Campo | Valores | Obligatorio |
+|---|---|---|
+| `topic` | texto no vacío: el tema del canal | sí |
+| `language` | `es` o `en` | sí |
+| `publish.network` | `youtube` | sí |
+| `publish.mode` | `private`, `unlisted` o `public` | no (default `private`) |
+
+Una clave desconocida o repetida invalida el archivo. `lugen profiles` lista una línea
+`<nombre>: <idioma>: <tema>` por perfil, ordenadas por nombre; si algún perfil es inválido no lista ninguno,
+escribe en stderr una línea `profile error: <nombre>: <campo>: <mensaje>` por error (`-` como campo si el
+problema es el archivo entero) y termina con exit 1. No lee la configuración ni se conecta a la base.
 
 ## Docker
 

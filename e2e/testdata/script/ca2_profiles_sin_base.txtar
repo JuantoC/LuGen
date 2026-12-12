@@ -1,0 +1,11 @@
+# CA2: lugen profiles ignores an invalid database configuration and does not connect.
+env LUGEN_DATABASE_URL=mysql://x@localhost/db
+exitcode 0 lugen profiles
+cmp stdout want.txt
+! stderr .
+
+-- want.txt --
+astro-en: en: astronomy
+astro-es: es: astronomía
+fitness-en: en: exercise and strength training science
+fitness-es: es: ciencia del ejercicio y la musculación
