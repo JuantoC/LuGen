@@ -14,7 +14,7 @@ import (
 	"github.com/JuantoC/LuGen/internal/core/db"
 )
 
-const defaultTestDatabaseURL = "postgresql://lugen:lugen@localhost:5432/lugen_test" //nolint:gosec // G101: public local-dev default, same as compose.yaml
+const defaultTestDatabaseURL = "postgresql://lugen:lugen@localhost:5432/lugen_test"
 
 func testDatabaseURL() string {
 	if u := os.Getenv("LUGEN_TEST_DATABASE_URL"); u != "" {

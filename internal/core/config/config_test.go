@@ -23,7 +23,7 @@ func mustLoad(t *testing.T, vars map[string]string) config.Config {
 }
 
 func TestCA3_MissingOrEmptyVariablesTakeTheDefaults(t *testing.T) {
-	want := config.Config{Env: "dev", DatabaseURL: "postgresql://lugen:lugen@localhost:5432/lugen"} //nolint:gosec // G101: public local-dev default, same as compose.yaml
+	want := config.Config{Env: "dev", DatabaseURL: "postgresql://lugen:lugen@localhost:5432/lugen"}
 	tests := []struct {
 		name string
 		vars map[string]string
@@ -57,7 +57,7 @@ func TestCA4_AcceptsPostgresSchemes(t *testing.T) {
 }
 
 func TestCA4_RejectsOtherSchemesWithoutThePassword(t *testing.T) {
-	raw := "mysql://lugen:s3cr3t0@localhost:5432/lugen" //nolint:gosec // G101: fake password, the test checks it never leaks
+	raw := "mysql://lugen:s3cr3t0@localhost:5432/lugen"
 
 	got, err := config.Load(getenvFrom(map[string]string{"LUGEN_DATABASE_URL": raw}))
 
@@ -81,8 +81,8 @@ func TestCA20_DatabaseAddressHasNoCredentials(t *testing.T) {
 		url  string
 		want string
 	}{
-		{name: "no port uses 5432", url: "postgresql://lugen:lugen@db/lugen", want: "db:5432/lugen"},                  //nolint:gosec // G101: public local-dev credentials, not a secret
-		{name: "drops user, password and query", url: "postgres://u:p4ss@h:6543/x?sslmode=disable", want: "h:6543/x"}, //nolint:gosec // G101: fake password, the test checks it is dropped
+		{name: "no port uses 5432", url: "postgresql://lugen:lugen@db/lugen", want: "db:5432/lugen"},
+		{name: "drops user, password and query", url: "postgres://u:p4ss@h:6543/x?sslmode=disable", want: "h:6543/x"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

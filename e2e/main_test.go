@@ -21,9 +21,9 @@ import (
 const binDirEnv = "LUGEN_E2E_BIN_DIR"
 
 const (
-	defaultTestDatabaseURL = "postgresql://lugen:lugen@localhost:5432/lugen_test" //nolint:gosec // G101: public local-dev default, same as compose.yaml
+	defaultTestDatabaseURL = "postgresql://lugen:lugen@localhost:5432/lugen_test"
 	defaultPostgresPort    = "5432"
-	wrongPassword          = "contrasena-incorrecta" //nolint:gosec // G101: deliberately wrong password for CA10
+	wrongPassword          = "contrasena-incorrecta"
 )
 
 func TestMain(m *testing.M) {
