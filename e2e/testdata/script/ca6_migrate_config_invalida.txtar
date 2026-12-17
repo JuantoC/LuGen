@@ -1,0 +1,18 @@
+# CA6: an invalid configuration gives one config error line per variable, no migrations: ok, and never
+# reaches the database.
+resetdb
+
+env LUGEN_ENV=staging
+exitcode 1 lugen migrate
+! stdout 'migrations: ok'
+stderr '\Aconfig error: LUGEN_ENV: [^\n]+\n\z'
+! dbtable content_items
+! dbtable river_job
+
+env LUGEN_DATABASE_URL=mysql://lugen:s3cr3t0@localhost:5432/lugen
+exitcode 1 lugen migrate
+! stdout 'migrations: ok'
+stderr '\Aconfig error: LUGEN_ENV: [^\n]+\nconfig error: LUGEN_DATABASE_URL: [^\n]+\n\z'
+! stderr s3cr3t0
+! dbtable content_items
+! dbtable river_job

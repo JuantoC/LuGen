@@ -12,8 +12,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rogpeppe/go-internal/testscript"
 )
 
@@ -24,6 +26,8 @@ const (
 	defaultTestDatabaseURL = "postgresql://lugen:lugen@localhost:5432/lugen_test"
 	defaultPostgresPort    = "5432"
 	wrongPassword          = "contrasena-incorrecta"
+	// dbHeldEnv marks, inside a script, that it already holds the test database.
+	dbHeldEnv = "LUGEN_E2E_DB_HELD"
 )
 
 func TestMain(m *testing.M) {
@@ -63,6 +67,10 @@ func buildLugen(dir string) error {
 }
 
 func TestScripts(t *testing.T) {
+	// testscript runs the scripts in parallel and they all share lugen_test: the scripts that reset
+	// or inspect its tables take it for themselves until they end, so one cannot drop or create the
+	// tables another one is asserting on.
+	var db sync.Mutex
 	testscript.Run(t, testscript.Params{
 		Dir: "testdata/script",
 		Setup: func(env *testscript.Env) error {
@@ -71,6 +79,8 @@ func TestScripts(t *testing.T) {
 		},
 		Cmds: map[string]func(ts *testscript.TestScript, neg bool, args []string){
 			"exitcode": cmdExitCode,
+			"resetdb":  holdingDatabase(&db, cmdResetDB),
+			"dbtable":  holdingDatabase(&db, cmdDBTable),
 		},
 	})
 }
@@ -78,10 +88,7 @@ func TestScripts(t *testing.T) {
 // setTestDatabase points lugen at the test database and exposes to the scripts what they assert
 // against: the address without credentials, the user:password pair and a URL with a wrong password.
 func setTestDatabase(env *testscript.Env) error {
-	raw := os.Getenv("LUGEN_TEST_DATABASE_URL")
-	if raw == "" {
-		raw = defaultTestDatabaseURL
-	}
+	raw := testDatabaseURL()
 	u, err := url.Parse(raw)
 	if err != nil {
 		return errors.New("LUGEN_TEST_DATABASE_URL is not a valid url")
@@ -126,4 +133,69 @@ func exitCode(ts *testscript.TestScript, prog string, err error) int {
 		ts.Fatalf("exitcode: run %s: %v", prog, err)
 	}
 	return exitErr.ExitCode()
+}
+
+func testDatabaseURL() string {
+	if raw := os.Getenv("LUGEN_TEST_DATABASE_URL"); raw != "" {
+		return raw
+	}
+	return defaultTestDatabaseURL
+}
+
+// withTestDatabase runs query on the test database, whatever LUGEN_DATABASE_URL the script set.
+func withTestDatabase(ts *testscript.TestScript, query func(ctx context.Context, conn *pgx.Conn) error) {
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, testDatabaseURL())
+	if err != nil {
+		ts.Fatalf("connect to the test database: %v", err)
+	}
+	defer func() {
+		if err := conn.Close(ctx); err != nil {
+			ts.Fatalf("close the test database connection: %v", err)
+		}
+	}()
+	if err := query(ctx, conn); err != nil {
+		ts.Fatalf("query the test database: %v", err)
+	}
+}
+
+// holdingDatabase wraps a script command so that the script holds the test database, from its first
+// such command until the script ends.
+func holdingDatabase(
+	db *sync.Mutex,
+	cmd func(ts *testscript.TestScript, neg bool, args []string),
+) func(ts *testscript.TestScript, neg bool, args []string) {
+	return func(ts *testscript.TestScript, neg bool, args []string) {
+		if ts.Getenv(dbHeldEnv) == "" {
+			db.Lock()
+			ts.Defer(db.Unlock)
+			ts.Setenv(dbHeldEnv, "1")
+		}
+		cmd(ts, neg, args)
+	}
+}
+
+// cmdResetDB leaves the test database with no table at all, as before any migration: resetdb.
+func cmdResetDB(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 0 {
+		ts.Fatalf("usage: resetdb")
+	}
+	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+		return err
+	})
+}
+
+// cmdDBTable asserts that a table exists in the test database, or with ! that it does not: [!] dbtable <name>.
+func cmdDBTable(ts *testscript.TestScript, neg bool, args []string) {
+	if len(args) != 1 {
+		ts.Fatalf("usage: [!] dbtable <name>")
+	}
+	var exists bool
+	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
+		return conn.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", args[0]).Scan(&exists)
+	})
+	if exists == neg {
+		ts.Fatalf("table %s exists = %t, want %t", args[0], exists, !neg)
+	}
 }

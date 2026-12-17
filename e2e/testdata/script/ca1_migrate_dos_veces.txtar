@@ -1,0 +1,14 @@
+# CA1: on an empty database lugen migrate prints one fixed line and nothing on stderr; a second run says the same.
+resetdb
+! dbtable content_items
+! dbtable river_job
+
+exitcode 0 lugen migrate
+stdout '\Amigrations: ok\n\z'
+! stderr .
+dbtable content_items
+dbtable river_job
+
+exitcode 0 lugen migrate
+stdout '\Amigrations: ok\n\z'
+! stderr .

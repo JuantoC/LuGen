@@ -15,6 +15,7 @@ cómo se prueba, en [`e2e/README.md`](../e2e/README.md).
 docker compose up -d db           # levanta Postgres
 go run ./cmd/lugen --help         # ejecuta la CLI
 go run ./cmd/lugen config         # muestra la configuración en uso y si la base responde
+go run ./cmd/lugen migrate        # aplica las migraciones pendientes (content_items y la cola de River)
 go run ./cmd/lugen profiles       # lista los perfiles de canal embebidos (no necesita base)
 go build -o lugen ./cmd/lugen     # o compila el binario
 ```
