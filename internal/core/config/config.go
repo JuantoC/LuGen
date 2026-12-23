@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"strings"
 )
 
 const (
@@ -61,6 +62,12 @@ func validateDatabaseURL(raw string) error {
 	}
 	if u.Scheme != "postgres" && u.Scheme != "postgresql" {
 		return fmt.Errorf("%s: unsupported scheme %q, want postgres or postgresql", databaseURLVar, u.Scheme)
+	}
+	// An unescaped /, ? or # in the password ends the authority early, which leaves the @ before the host in a later part.
+	// EscapedPath and EscapedFragment can turn a %40 back into @; an empty RawPath or RawFragment means the decoded one has the same @.
+	afterAuthority := cmp.Or(u.RawPath, u.Path) + u.RawQuery + cmp.Or(u.RawFragment, u.Fragment)
+	if strings.Contains(afterAuthority, "@") {
+		return errors.New(databaseURLVar + ": special characters must be percent-encoded: / as %2F, ? as %3F, # as %23, @ as %40")
 	}
 	return nil
 }
