@@ -175,13 +175,23 @@ func holdingDatabase(
 	}
 }
 
+// resetSchema drops every table, but only in a test database: LUGEN_TEST_DATABASE_URL could point anywhere.
+const resetSchema = `
+DO $$ BEGIN
+	IF current_database() NOT LIKE 'lugen\_test%' THEN
+		RAISE EXCEPTION 'refusing to reset %: its name does not start with lugen_test', current_database();
+	END IF;
+	DROP SCHEMA public CASCADE;
+	CREATE SCHEMA public;
+END $$`
+
 // cmdResetDB leaves the test database with no table at all, as before any migration: resetdb.
 func cmdResetDB(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) != 0 {
 		ts.Fatalf("usage: resetdb")
 	}
 	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
-		_, err := conn.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+		_, err := conn.Exec(ctx, resetSchema)
 		return err
 	})
 }

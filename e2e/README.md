@@ -24,7 +24,7 @@ La base nunca se simula: los tests de integración y e2e van contra un Postgres 
 ```bash
 docker compose up -d db                       # Postgres, con lugen_test si el volumen es nuevo
 go test -race ./...                           # unitarios, sin base
-go test -tags integration -p 1 ./...          # unitarios e integración
+go test -race -tags integration -p 1 ./...    # unitarios e integración
 go test -tags e2e -p 1 ./e2e/...              # e2e: compila lugen y corre los scripts
 ```
 
@@ -52,4 +52,5 @@ go tool covdata percent -i=cov/unit,cov/integration,cov/e2e
 Los tests usan `LUGEN_TEST_DATABASE_URL`, que por defecto es
 `postgresql://lugen:lugen@localhost:5432/lugen_test`. En CI es un servicio `postgres:17` con esa misma base.
 
-Los tests borran y recrean sus tablas: nunca apuntes esa variable a una base con datos que importen.
+Los tests borran y recrean todas las tablas. Por eso se niegan a correr contra una base cuyo nombre no
+empiece con `lugen_test`.

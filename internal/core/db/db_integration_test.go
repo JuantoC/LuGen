@@ -23,6 +23,15 @@ func testDatabaseURL() string {
 	return defaultTestDatabaseURL
 }
 
+// refuseOtherDatabases protects every test here, not only the one that resets the schema: they all drop tables,
+// and LUGEN_TEST_DATABASE_URL could point anywhere.
+const refuseOtherDatabases = `
+DO $$ BEGIN
+	IF current_database() NOT LIKE 'lugen\_test%' THEN
+		RAISE EXCEPTION 'refusing to run on %: its name does not start with lugen_test', current_database();
+	END IF;
+END $$`
+
 func connect(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool, err := db.Connect(t.Context(), testDatabaseURL())
@@ -32,6 +41,9 @@ func connect(t *testing.T) *pgxpool.Pool {
 	t.Cleanup(pool.Close)
 	if err := db.Check(t.Context(), pool); err != nil {
 		t.Fatalf("Check(test database) error = %v, want nil: is lugen_test up?", err)
+	}
+	if _, err := pool.Exec(t.Context(), refuseOtherDatabases); err != nil {
+		t.Fatal(err)
 	}
 	return pool
 }
