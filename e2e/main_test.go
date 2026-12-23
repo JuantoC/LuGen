@@ -17,6 +17,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/rogpeppe/go-internal/testscript"
+
+	"github.com/JuantoC/LuGen/internal/core/db"
 )
 
 // binDirEnv carries the directory of the compiled lugen binary from TestMain to each script.
@@ -80,7 +82,7 @@ func TestScripts(t *testing.T) {
 	// testscript runs the scripts in parallel and they all share lugen_test: the scripts that reset
 	// or inspect its tables take it for themselves until they end, so one cannot drop or create the
 	// tables another one is asserting on.
-	var db sync.Mutex
+	var dbMu sync.Mutex
 	testscript.RunT(quietT{t}, testscript.Params{
 		Dir: "testdata/script",
 		Setup: func(env *testscript.Env) error {
@@ -90,11 +92,13 @@ func TestScripts(t *testing.T) {
 		},
 		Cmds: map[string]func(ts *testscript.TestScript, neg bool, args []string){
 			"exitcode":        cmdExitCode,
-			"resetdb":         holdingDatabase(&db, cmdResetDB),
-			"dbtable":         holdingDatabase(&db, cmdDBTable),
-			"locktable":       holdingDatabase(&db, cmdLockTable),
-			"waitlocked":      holdingDatabase(&db, cmdWaitLocked),
-			"unlocktable":     holdingDatabase(&db, cmdUnlockTable),
+			"resetdb":         holdingDatabase(&dbMu, cmdResetDB),
+			"pendingdb":       holdingDatabase(&dbMu, cmdPendingDB),
+			"dbtable":         holdingDatabase(&dbMu, cmdDBTable),
+			"locktable":       holdingDatabase(&dbMu, cmdLockTable),
+			"waitlocked":      holdingDatabase(&dbMu, cmdWaitLocked),
+			"waitmigrating":   holdingDatabase(&dbMu, cmdWaitMigrating),
+			"unlocktable":     holdingDatabase(&dbMu, cmdUnlockTable),
 			"muteport":        cmdMutePort,
 			"waitdial":        cmdWaitDial,
 			"killafter":       cmdKillAfter,
@@ -185,13 +189,13 @@ func withTestDatabase(ts *testscript.TestScript, query func(ctx context.Context,
 // holdingDatabase wraps a script command so that the script holds the test database, from its first
 // such command until the script ends.
 func holdingDatabase(
-	db *sync.Mutex,
+	mu *sync.Mutex,
 	cmd func(ts *testscript.TestScript, neg bool, args []string),
 ) func(ts *testscript.TestScript, neg bool, args []string) {
 	return func(ts *testscript.TestScript, neg bool, args []string) {
 		if ts.Getenv(dbHeldEnv) == "" {
-			db.Lock()
-			ts.Defer(db.Unlock)
+			mu.Lock()
+			ts.Defer(mu.Unlock)
 			ts.Setenv(dbHeldEnv, "1")
 		}
 		cmd(ts, neg, args)
@@ -217,6 +221,22 @@ func cmdResetDB(ts *testscript.TestScript, neg bool, args []string) {
 		_, err := conn.Exec(ctx, resetSchema)
 		return err
 	})
+}
+
+// cmdPendingDB leaves the database of resetdb with the goose table created and every migration pending: pendingdb.
+func cmdPendingDB(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 0 {
+		ts.Fatalf("usage: pendingdb, after resetdb")
+	}
+	ctx := context.Background()
+	pool, err := db.Connect(ctx, testDatabaseURL())
+	ts.Check(err)
+	defer pool.Close()
+	migrator, err := db.NewMigrator(pool)
+	ts.Check(err)
+	_, upErr := migrator.Up(ctx)
+	_, downErr := migrator.DownTo(ctx, 0)
+	ts.Check(errors.Join(upErr, downErr, migrator.Close()))
 }
 
 // cmdDBTable asserts that a table exists in the test database, or with ! that it does not: [!] dbtable <name>.

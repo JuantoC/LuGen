@@ -266,6 +266,32 @@ SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND relation = to_regclass
 	return nil
 }
 
+// cmdWaitMigrating waits until the lugen migrate with each of these PGAPPNAME is migrating: queued on a lock or
+// having asked for the advisory lock of the migrations: waitmigrating <name>...
+func cmdWaitMigrating(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) == 0 {
+		ts.Fatalf("usage: waitmigrating <name>...")
+	}
+	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
+		return waitForMigrators(ctx, conn, args)
+	})
+}
+
+func waitForMigrators(ctx context.Context, conn *pgx.Conn, names []string) error {
+	const query = `
+SELECT count(DISTINCT application_name)
+FROM pg_sleep(0.02), pg_stat_activity
+WHERE application_name = ANY($1) AND (wait_event_type = 'Lock' OR query ILIKE '%advisory_lock%')`
+	ctx, cancel := context.WithTimeout(ctx, waitLimit)
+	defer cancel()
+	for migrating := 0; migrating < len(names); {
+		if err := conn.QueryRow(ctx, query, names).Scan(&migrating); err != nil {
+			return fmt.Errorf("wait for %v to be migrating: %w", names, err)
+		}
+	}
+	return nil
+}
+
 // cmdUnlockTable asserts that the lock was still held up to now, and releases it: unlocktable.
 func cmdUnlockTable(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) != 0 || stateOf(ts).lock == nil {
