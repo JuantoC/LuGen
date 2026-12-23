@@ -63,10 +63,18 @@ func validateDatabaseURL(raw string) error {
 	if u.Scheme != "postgres" && u.Scheme != "postgresql" {
 		return fmt.Errorf("%s: unsupported scheme %q, want postgres or postgresql", databaseURLVar, u.Scheme)
 	}
-	// An unescaped /, ? or # in the password ends the authority early, which leaves the @ before the host in a later part.
-	// EscapedPath and EscapedFragment can turn a %40 back into @; an empty RawPath or RawFragment means the decoded one has the same @.
-	afterAuthority := cmp.Or(u.RawPath, u.Path) + u.RawQuery + cmp.Or(u.RawFragment, u.Fragment)
-	if strings.Contains(afterAuthority, "@") {
+	// u.Scheme is always lowercase, and pgx only reads a lowercase scheme followed by :// as a URL.
+	afterSlashes, isURLForPgx := strings.CutPrefix(raw, u.Scheme+"://")
+	if !isURLForPgx {
+		return errors.New(databaseURLVar + ": must start with postgres:// or postgresql://, in lowercase")
+	}
+	return validateCredentialsEscaping(afterSlashes)
+}
+
+// validateCredentialsEscaping reads the raw text because url.Parse splits at the last @ and pgx at the first one.
+func validateCredentialsEscaping(afterSlashes string) error {
+	beforeLastAt := afterSlashes[:max(strings.LastIndex(afterSlashes, "@"), 0)]
+	if strings.ContainsAny(beforeLastAt, "/?#@") {
 		return errors.New(databaseURLVar + ": special characters must be percent-encoded: / as %2F, ? as %3F, # as %23, @ as %40")
 	}
 	return nil
