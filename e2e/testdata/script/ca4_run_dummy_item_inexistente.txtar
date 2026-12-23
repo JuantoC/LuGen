@@ -1,0 +1,23 @@
+# CA4: an integer that is not the id of any item, up to the largest one, gives one run error line and exit 1,
+# and the item that does exist stays as it was.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+
+exitcode 1 lugen run dummy --item 999999
+! stdout .
+stderr '\Arun error: content item 999999 not found\n\z'
+
+exitcode 1 lugen run dummy --item 9223372036854775807
+! stdout .
+stderr '\Arun error: content item 9223372036854775807 not found\n\z'
+
+exitcode 1 lugen run dummy --item 0
+! stdout .
+stderr '\Arun error: content item 0 not found\n\z'
+
+exitcode 1 lugen run dummy --item -1
+! stdout .
+stderr '\Arun error: content item -1 not found\n\z'
+
+itemstatus $ITEM ingested

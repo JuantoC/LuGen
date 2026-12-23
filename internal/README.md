@@ -17,6 +17,7 @@ go run ./cmd/lugen --help         # ejecuta la CLI
 go run ./cmd/lugen config         # muestra la configuración en uso y si la base responde
 go run ./cmd/lugen migrate        # aplica las migraciones pendientes (content_items y la cola de River)
 go run ./cmd/lugen profiles       # lista los perfiles de canal embebidos (no necesita base)
+go run ./cmd/lugen run dummy --item 1  # corre una sola etapa sobre un ítem ya cargado (necesita la base migrada)
 go build -o lugen ./cmd/lugen     # o compila el binario
 ```
 
@@ -71,6 +72,8 @@ Un módulo de Go con un binario, `lugen`. Monolito modular: una etapa por paquet
   perfiles de canal), a medida que se construye.
 - `internal/stages/<etapa>/`: una por etapa del pipeline (ingest, filter, script, voice, render, publish).
   Una etapa no importa a otra: se comunican por la base y la cola.
+  `dummy` es una etapa de prueba: pasa un ítem de `ingested` a `filtered`. Todavía no hay un comando que cargue
+  ítems: para probarla a mano hay que insertar uno en `content_items` con SQL.
 
 Las dependencias van hacia adentro: `cmd` usa la CLI, la CLI usa etapas y núcleo, las etapas usan el núcleo
 y el núcleo no importa a nadie de arriba. Lo controla `depguard` en `.golangci.yml`.

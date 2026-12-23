@@ -1,0 +1,16 @@
+# CA3: an item in a status that dummy does not process gives one run error line with that status, exit 1, and
+# stays as it was.
+resetdb
+exitcode 0 lugen migrate
+seeditem published PUBLISHED
+seeditem failed FAILED
+
+exitcode 1 lugen run dummy --item $PUBLISHED
+! stdout .
+stderr '\Arun error: content item '$PUBLISHED' is published, dummy processes ingested\n\z'
+itemstatus $PUBLISHED published
+
+exitcode 1 lugen run dummy --item $FAILED
+! stdout .
+stderr '\Arun error: content item '$FAILED' is failed, dummy processes ingested\n\z'
+itemstatus $FAILED failed

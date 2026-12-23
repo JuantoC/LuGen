@@ -1,0 +1,11 @@
+# CA5: an unknown stage, or none, is a usage error of one line, and the unknown one is named.
+# The database is down: a command that gets as far as using it reports a run error instead.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+
+exitcode 1 lugen run nonexistent --item 1
+! stdout .
+stderr '\AError: [^\n]*nonexistent[^\n]*\n\z'
+
+exitcode 1 lugen run --item 1
+! stdout .
+stderr '\AError: [^\n]+\n\z'
