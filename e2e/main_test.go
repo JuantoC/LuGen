@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 
@@ -67,22 +66,44 @@ func buildLugen(dir string) error {
 	return nil
 }
 
+// quietT prints the log of a script only if it fails, also with -v: several scripts provoke a refused
+// connection on purpose, and in the log of a passing one it reads as a test database that is down.
+type quietT struct{ *testing.T }
+
+func (t quietT) Run(name string, f func(testscript.T)) {
+	t.T.Run(name, func(t *testing.T) { f(quietT{t}) })
+}
+
+func (quietT) Verbose() bool { return false }
+
 func TestScripts(t *testing.T) {
 	// testscript runs the scripts in parallel and they all share lugen_test: the scripts that reset
 	// or inspect its tables take it for themselves until they end, so one cannot drop or create the
 	// tables another one is asserting on.
 	var db sync.Mutex
-	testscript.Run(t, testscript.Params{
+	testscript.RunT(quietT{t}, testscript.Params{
 		Dir: "testdata/script",
 		Setup: func(env *testscript.Env) error {
+			env.Values[scriptStateKey{}] = newScriptState()
 			env.Setenv("PATH", os.Getenv(binDirEnv)+string(os.PathListSeparator)+env.Getenv("PATH"))
 			return setTestDatabase(env)
 		},
 		Cmds: map[string]func(ts *testscript.TestScript, neg bool, args []string){
-			"exitcode": cmdExitCode,
-			"resetdb":  holdingDatabase(&db, cmdResetDB),
-			"dbtable":  holdingDatabase(&db, cmdDBTable),
-			"muteport": cmdMutePort,
+			"exitcode":        cmdExitCode,
+			"resetdb":         holdingDatabase(&db, cmdResetDB),
+			"dbtable":         holdingDatabase(&db, cmdDBTable),
+			"locktable":       holdingDatabase(&db, cmdLockTable),
+			"waitlocked":      holdingDatabase(&db, cmdWaitLocked),
+			"unlocktable":     holdingDatabase(&db, cmdUnlockTable),
+			"muteport":        cmdMutePort,
+			"waitdial":        cmdWaitDial,
+			"killafter":       cmdKillAfter,
+			"signal":          cmdSignal,
+			"signaluntildead": cmdSignalUntilDead,
+			"exited":          cmdExited,
+			"killedby":        cmdKilledBy,
+			"fifo":            cmdFifo,
+			"fillfifo":        cmdFillFifo,
 		},
 	})
 }
@@ -135,24 +156,6 @@ func exitCode(ts *testscript.TestScript, prog string, err error) int {
 		ts.Fatalf("exitcode: run %s: %v", prog, err)
 	}
 	return exitErr.ExitCode()
-}
-
-// cmdMutePort leaves in an environment variable a local port that takes connections and never answers,
-// until the script ends: muteport <variable>. The kernel completes the handshake, so nobody accepts.
-func cmdMutePort(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) != 1 {
-		ts.Fatalf("usage: muteport <variable>")
-	}
-	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		ts.Fatalf("muteport: %v", err)
-	}
-	ts.Defer(func() {
-		if err := listener.Close(); err != nil {
-			ts.Logf("muteport: close: %v", err)
-		}
-	})
-	ts.Setenv(args[0], strings.TrimPrefix(listener.Addr().String(), "127.0.0.1:"))
 }
 
 func testDatabaseURL() string {

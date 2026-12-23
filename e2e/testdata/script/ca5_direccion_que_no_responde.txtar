@@ -9,7 +9,7 @@ exitcode 1 lugen config
 ! stdout s3cr3t0
 stdout '\Aenv: dev\ndatabase: [^\n]+\ndatabase status: error: [^\n\t]*127\.0\.0\.1:1\b[^\n\t]*connection[ ]refused[^\n\t]*127\.0\.0\.1:'${MUTE_PORT}'\b[^\n\t]*\n\z'
 
-# migrate has no deadline of its own, so the URL brings one per address.
+# The same in migrate, with a deadline per address in the URL.
 env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@/lugen?host=127.0.0.1,127.0.0.1&port=1,${MUTE_PORT}&connect_timeout=1
 exitcode 1 lugen migrate
 ! stdout .

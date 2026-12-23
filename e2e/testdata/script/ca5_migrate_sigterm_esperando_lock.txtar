@@ -1,0 +1,19 @@
+# CA5: SIGTERM ends a lugen migrate that is already migrating and waits for a lock of another session, while
+# that lock is still held; once released, the next run finishes the job.
+resetdb
+exitcode 0 lugen migrate
+locktable goose_db_version
+
+! exec lugen migrate &
+waitlocked goose_db_version
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Amigrate error: [^\n]+\n\z'
+
+unlocktable
+exitcode 0 lugen migrate
+stdout '\Amigrations: ok\n\z'
+! stderr .

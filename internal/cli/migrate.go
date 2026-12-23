@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/JuantoC/LuGen/internal/core/db"
 )
+
+const migrateTimeout = 5 * time.Minute
 
 func newMigrateCmd(deps Deps) *cobra.Command {
 	return &cobra.Command{
@@ -41,6 +44,11 @@ func migrateDatabase(ctx context.Context, url string, stderr io.Writer) error {
 		return fmt.Errorf("migrate database: %w", err)
 	}
 	defer pool.Close()
+	if err := db.Check(ctx, pool); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, migrateTimeout)
+	defer cancel()
 	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	if err := db.Migrate(ctx, pool, logger); err != nil {
 		return fmt.Errorf("migrate database: %w", err)

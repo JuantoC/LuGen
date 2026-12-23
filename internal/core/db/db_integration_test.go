@@ -3,9 +3,12 @@
 package db_test
 
 import (
+	"context"
 	"errors"
+	"net"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -207,7 +210,43 @@ func TestCA15_CheckFailsWhenTheDatabaseDoesNotAnswer(t *testing.T) {
 	if err := db.Check(t.Context(), pool); err == nil {
 		t.Errorf("Check(unreachable) error = nil, want an error")
 	}
-	if err := t.Context().Err(); err != nil {
-		t.Errorf("test context ended before Check returned: %v", err)
+}
+
+// muteDatabaseURL points at a local port that takes connections and never answers: the kernel completes the
+// handshake, so nobody has to accept.
+func muteDatabaseURL(t *testing.T) string {
+	t.Helper()
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen on a mute port: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := listener.Close(); err != nil {
+			t.Errorf("close the mute port: %v", err)
+		}
+	})
+	return "postgresql://lugen:lugen@" + listener.Addr().String() + "/lugen"
+}
+
+func TestCA7_CheckGivesUpOnADatabaseThatNeverAnswers(t *testing.T) {
+	// Longer than the deadline of Check, and never handed to it: without that deadline the test fails, not hangs.
+	const limit = 10 * time.Second
+	t.Setenv("PGCONNECT_TIMEOUT", "")
+	pool, err := db.Connect(t.Context(), muteDatabaseURL(t))
+	if err != nil {
+		t.Fatalf("Connect(mute database) error = %v, want a pool", err)
+	}
+	t.Cleanup(pool.Close)
+
+	result := make(chan error, 1)
+	go func() { result <- db.Check(t.Context(), pool) }()
+
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Check(mute database) error = %v, want context.DeadlineExceeded", err)
+		}
+	case <-time.After(limit):
+		t.Fatalf("Check(mute database) did not return in %v, want context.DeadlineExceeded", limit)
 	}
 }
