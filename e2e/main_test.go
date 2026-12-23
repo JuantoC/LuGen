@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -81,6 +82,7 @@ func TestScripts(t *testing.T) {
 			"exitcode": cmdExitCode,
 			"resetdb":  holdingDatabase(&db, cmdResetDB),
 			"dbtable":  holdingDatabase(&db, cmdDBTable),
+			"muteport": cmdMutePort,
 		},
 	})
 }
@@ -133,6 +135,24 @@ func exitCode(ts *testscript.TestScript, prog string, err error) int {
 		ts.Fatalf("exitcode: run %s: %v", prog, err)
 	}
 	return exitErr.ExitCode()
+}
+
+// cmdMutePort leaves in an environment variable a local port that takes connections and never answers,
+// until the script ends: muteport <variable>. The kernel completes the handshake, so nobody accepts.
+func cmdMutePort(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 1 {
+		ts.Fatalf("usage: muteport <variable>")
+	}
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		ts.Fatalf("muteport: %v", err)
+	}
+	ts.Defer(func() {
+		if err := listener.Close(); err != nil {
+			ts.Logf("muteport: close: %v", err)
+		}
+	})
+	ts.Setenv(args[0], strings.TrimPrefix(listener.Addr().String(), "127.0.0.1:"))
 }
 
 func testDatabaseURL() string {

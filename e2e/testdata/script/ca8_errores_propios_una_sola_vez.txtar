@@ -1,0 +1,24 @@
+# CA8: an error that config or migrate report with their own prefix is printed once, and never again as a
+# line starting with Error:.
+env LUGEN_ENV=staging
+exitcode 1 lugen config
+! stdout .
+stderr -count=1 '^config error: '
+! stderr '^Error:'
+
+exitcode 1 lugen migrate
+! stdout .
+stderr -count=1 '^config error: '
+! stderr '^Error:'
+
+env LUGEN_ENV=dev
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+exitcode 1 lugen config
+stdout -count=1 '^database status: error: '
+! stdout '^Error:'
+! stderr .
+
+exitcode 1 lugen migrate
+! stdout .
+stderr -count=1 '^migrate error: '
+! stderr '^Error:'

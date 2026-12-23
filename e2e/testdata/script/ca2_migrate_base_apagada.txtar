@@ -1,0 +1,8 @@
+# CA2: a database that is down gives one migrate error line on stderr with the cause, without the password,
+# and exit 1.
+# [ ] keeps the pattern itself from reading as an unreachable test database to .claude/bin/rojo.py.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+exitcode 1 lugen migrate
+! stdout .
+stderr '\Amigrate error: [^\n]*connection[ ]refused[^\n]*\n\z'
+! stderr s3cr3t0

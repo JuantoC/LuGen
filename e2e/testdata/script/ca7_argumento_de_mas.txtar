@@ -1,0 +1,13 @@
+# CA7: an extra argument is reported once on stderr, naming the command, and exits 1.
+
+exitcode 1 lugen config extra
+! stdout .
+stderr '\AError: unknown command "extra" for "lugen config"\n\z'
+
+exitcode 1 lugen migrate extra
+! stdout .
+stderr '\AError: unknown command "extra" for "lugen migrate"\n\z'
+
+exitcode 1 lugen profiles extra
+! stdout .
+stderr '\AError: unknown command "extra" for "lugen profiles"\n\z'

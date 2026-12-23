@@ -1,0 +1,13 @@
+# CA6: an unknown flag is reported once on stderr, with nothing else, and exits 1.
+
+exitcode 1 lugen config --foo
+! stdout .
+stderr '\AError: unknown flag: --foo\n\z'
+
+exitcode 1 lugen migrate --foo
+! stdout .
+stderr '\AError: unknown flag: --foo\n\z'
+
+exitcode 1 lugen profiles --foo
+! stdout .
+stderr '\AError: unknown flag: --foo\n\z'

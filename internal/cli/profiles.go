@@ -12,15 +12,15 @@ import (
 
 func newProfilesCmd(deps Deps) *cobra.Command {
 	return &cobra.Command{
-		Use:           "profiles",
-		Short:         "List the channel profiles built into the binary",
-		Args:          cobra.NoArgs,
-		SilenceErrors: true,
-		RunE:          deps.runProfiles,
+		Use:   "profiles",
+		Short: "List the channel profiles built into the binary",
+		Args:  cobra.NoArgs,
+		RunE:  deps.runProfiles,
 	}
 }
 
 func (d Deps) runProfiles(cmd *cobra.Command, _ []string) error {
+	cmd.SilenceErrors = true
 	loaded, err := profiles.Load(d.Profiles)
 	if err != nil {
 		reportProfileErrors(cmd.ErrOrStderr(), err)

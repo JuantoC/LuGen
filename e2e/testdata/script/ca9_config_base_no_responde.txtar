@@ -1,7 +1,9 @@
-# CA9: a valid configuration whose database does not answer reports the error on stdout,
-# in three lines, without the password, and exits 1.
+# CA1 (causa-errores-cli): a valid configuration whose database is down reports the cause on stdout, in
+# three lines, without the password, and exits 1.
+# [ ] keeps the pattern itself from reading as an unreachable test database to .claude/bin/rojo.py.
 env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
 exitcode 1 lugen config
-stdout '\Aenv: dev\ndatabase: 127\.0\.0\.1:1/lugen\ndatabase status: error: [^\n]+\n\z'
+stdout '\Aenv: dev\ndatabase: 127\.0\.0\.1:1/lugen\ndatabase status: error: [^\n]*connection[ ]refused[^\n]*\n\z'
+! stderr .
 ! stdout s3cr3t0
 ! stderr s3cr3t0

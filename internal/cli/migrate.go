@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -14,22 +13,21 @@ import (
 
 func newMigrateCmd(deps Deps) *cobra.Command {
 	return &cobra.Command{
-		Use:           "migrate",
-		Short:         "Apply the pending database migrations (content tables and the River queue)",
-		Args:          cobra.NoArgs,
-		SilenceErrors: true,
-		RunE:          deps.runMigrate,
+		Use:   "migrate",
+		Short: "Apply the pending database migrations (content tables and the River queue)",
+		Args:  cobra.NoArgs,
+		RunE:  deps.runMigrate,
 	}
 }
 
 func (d Deps) runMigrate(cmd *cobra.Command, _ []string) error {
+	cmd.SilenceErrors = true
 	if d.ConfigErr != nil {
 		reportConfigErrors(cmd.ErrOrStderr(), d.ConfigErr)
 		return d.ConfigErr
 	}
 	if err := migrateDatabase(cmd.Context(), d.Config.DatabaseURL, cmd.ErrOrStderr()); err != nil {
-		firstLine, _, _ := strings.Cut(err.Error(), "\n")
-		fmt.Fprintf(cmd.ErrOrStderr(), "migrate error: %s\n", firstLine)
+		fmt.Fprintf(cmd.ErrOrStderr(), "migrate error: %s\n", singleLine(err))
 		return err
 	}
 	fmt.Fprintln(cmd.OutOrStdout(), "migrations: ok")
