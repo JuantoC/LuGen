@@ -42,7 +42,7 @@ En construcción, de abajo hacia arriba: cada fase termina con algo que se puede
 | Fase | Qué agrega | Estado |
 |---|---|---|
 | 0. Base | Proyecto, CLI, Docker y CI | Hecha |
-| 1. Núcleo | Base de datos, cola de trabajo, perfiles de canal | En curso |
+| 1. Núcleo | Base de datos, cola de trabajo, perfiles de canal | Hecha |
 | 2 a 7 | Una por etapa: ingesta, filtro, guion, voz, video, publicación | Pendientes |
 | 8. Diario | Un video por día y por canal, sin intervención | Pendiente |
 | 9. Nube | Correr fuera de una máquina local, con costo casi nulo cuando no trabaja | Pendiente |

@@ -1,0 +1,23 @@
+# CA3: a job of a missing item and one of an item in another status fail once and are closed; the valid one is
+# processed anyway. The error line gives the count and the cause of one of them, in the words of the stage.
+resetdb
+exitcode 0 lugen migrate
+seeditem published PUBLISHED
+seeditem ingested ITEM
+enqueue dummy 999999
+enqueue dummy $PUBLISHED
+enqueue dummy $ITEM
+
+exitcode 1 lugen drain dummy
+stdout '\Adrain: dummy: 1 completed, 2 failed\n\z'
+stderr '\Adrain error: 2 jobs failed: [^\n]*(content item 999999 not found|content item '$PUBLISHED' is published, dummy processes ingested)[^\n]*\n\z'
+itemstatus $ITEM filtered
+itemstatus $PUBLISHED published
+jobcount 1 completed
+jobcount 0 available pending retryable running scheduled
+everyjob attempt 1
+
+exitcode 0 lugen drain dummy
+stdout '\Adrain: dummy: 0 completed, 0 failed\n\z'
+! stderr .
+itemstatus $PUBLISHED published

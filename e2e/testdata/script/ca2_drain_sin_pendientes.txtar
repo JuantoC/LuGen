@@ -1,0 +1,23 @@
+# CA2: with nothing pending, because there never was a job or because an earlier drain completed them, lugen drain
+# dummy ends by itself with zero counts and touches no item.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested WITHOUT_JOB ITEM
+
+exitcode 0 lugen drain dummy
+stdout '\Adrain: dummy: 0 completed, 0 failed\n\z'
+! stderr .
+itemstatus $WITHOUT_JOB ingested
+itemstatus $ITEM ingested
+
+enqueue dummy $ITEM
+exitcode 0 lugen drain dummy
+stdout '\Adrain: dummy: 1 completed, 0 failed\n\z'
+itemstatus $ITEM filtered
+
+exitcode 0 lugen drain dummy
+stdout '\Adrain: dummy: 0 completed, 0 failed\n\z'
+! stderr .
+itemstatus $WITHOUT_JOB ingested
+itemstatus $ITEM filtered
+jobcount 1 completed

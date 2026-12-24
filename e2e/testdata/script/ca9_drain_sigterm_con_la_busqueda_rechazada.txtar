@@ -1,0 +1,20 @@
+# CA9: SIGTERM ends a lugen drain that could not take any job because Postgres rejects it, and its only error line
+# says so (F6): without that cause, it would look like a drain that was working when the signal arrived.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+enqueue dummy $ITEM
+rejectfetch
+
+! exec lugen drain dummy &
+waitrejected 2
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Adrain error: [^\n]*fetch rejected by the test[^\n]*\n\z'
+! stderr $TEST_DB_USERINFO
+
+itemstatus $ITEM ingested
+jobcount 1 available

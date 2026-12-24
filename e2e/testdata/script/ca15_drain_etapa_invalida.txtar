@@ -1,0 +1,15 @@
+# CA15: an unknown stage, none, or more than one is a usage error of one line, and the unknown one is named.
+# The database is down: a command that gets as far as using it reports a drain error instead.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+
+exitcode 1 lugen drain nonexistent
+! stdout .
+stderr '\AError: [^\n]*nonexistent[^\n]*\n\z'
+
+exitcode 1 lugen drain
+! stdout .
+stderr '\AError: [^\n]+\n\z'
+
+exitcode 1 lugen drain dummy dummy
+! stdout .
+stderr '\AError: [^\n]+\n\z'

@@ -1,0 +1,17 @@
+# CA4: a job whose commit Postgres always rejects does not keep lugen drain running: it ends with one error line and
+# the cause, counts the job once however many times it tried, and leaves it in the queue for a later run.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+enqueue dummy $ITEM
+everyjob max_attempts 3
+rejectcommit
+
+! exec lugen drain dummy &
+killafter 10s
+wait
+exited 1
+stdout '\Adrain: dummy: 0 completed, 1 failed\n\z'
+stderr '\Adrain error: 1 jobs failed: [^\n]*commit rejected by the test[^\n]*\n\z'
+itemstatus $ITEM ingested
+jobcount 1 available retryable scheduled

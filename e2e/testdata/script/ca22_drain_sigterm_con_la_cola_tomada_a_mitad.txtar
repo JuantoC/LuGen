@@ -1,0 +1,22 @@
+# CA22: SIGTERM ends a lugen drain that is already working when another session takes the table of the queue: River
+# has a job in progress and a search for more jobs, which it does not cancel, waiting for that table.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+enqueue dummy $ITEM
+locktable content_items
+
+! exec lugen drain dummy &
+waitlocked content_items
+locktable river_job
+# The search of River, and not the query with which drain looks for pending jobs.
+waitlocked river_job JobGetAvailable
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Adrain error: [^\n]+\n\z'
+
+unlocktable
+itemstatus $ITEM ingested

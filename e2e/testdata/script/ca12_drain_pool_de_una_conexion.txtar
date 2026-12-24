@@ -1,0 +1,14 @@
+# CA12: with a pool of a single connection, lugen drain still gets one for the job, and ends.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+enqueue dummy $ITEM
+env LUGEN_DATABASE_URL=$TEST_DB_SINGLE_CONN_URL
+
+exec lugen drain dummy &
+killafter 10s
+wait
+exited 0
+stdout '\Adrain: dummy: 1 completed, 0 failed\n\z'
+! stderr .
+itemstatus $ITEM filtered

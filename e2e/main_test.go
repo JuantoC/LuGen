@@ -99,6 +99,12 @@ func TestScripts(t *testing.T) {
 			"itemstatus":      holdingDatabase(&dbMu, cmdItemStatus),
 			"emptytable":      holdingDatabase(&dbMu, cmdEmptyTable),
 			"rejectcommit":    holdingDatabase(&dbMu, cmdRejectCommit),
+			"enqueue":         holdingDatabase(&dbMu, cmdEnqueue),
+			"enqueuekind":     holdingDatabase(&dbMu, cmdEnqueueKind),
+			"jobcount":        holdingDatabase(&dbMu, cmdJobCount),
+			"everyjob":        holdingDatabase(&dbMu, cmdEveryJob),
+			"rejectfetch":     holdingDatabase(&dbMu, cmdRejectFetch),
+			"waitrejected":    holdingDatabase(&dbMu, cmdWaitRejected),
 			"locktable":       holdingDatabase(&dbMu, cmdLockTable),
 			"waitlocked":      holdingDatabase(&dbMu, cmdWaitLocked),
 			"waitmigrating":   holdingDatabase(&dbMu, cmdWaitMigrating),
@@ -106,6 +112,7 @@ func TestScripts(t *testing.T) {
 			"muteport":        cmdMutePort,
 			"waitdial":        cmdWaitDial,
 			"killafter":       cmdKillAfter,
+			"killlastafter":   cmdKillLastAfter,
 			"signal":          cmdSignal,
 			"signaluntildead": cmdSignalUntilDead,
 			"exited":          cmdExited,
@@ -117,7 +124,8 @@ func TestScripts(t *testing.T) {
 }
 
 // setTestDatabase points lugen at the test database and exposes to the scripts what they assert
-// against: the address without credentials, the user:password pair and a URL with a wrong password.
+// against: the address without credentials, the user:password pair, a URL with a wrong password and one
+// that limits the pool to a single connection.
 func setTestDatabase(env *testscript.Env) error {
 	raw := testDatabaseURL()
 	u, err := url.Parse(raw)
@@ -131,11 +139,16 @@ func setTestDatabase(env *testscript.Env) error {
 	}
 	wrong := *u
 	wrong.User = url.UserPassword(u.User.Username(), wrongPassword)
+	single := *u
+	query := single.Query()
+	query.Set("pool_max_conns", "1")
+	single.RawQuery = query.Encode()
 
 	env.Setenv("LUGEN_DATABASE_URL", raw)
 	env.Setenv("TEST_DB_ADDRESS", net.JoinHostPort(u.Hostname(), port)+u.Path)
 	env.Setenv("TEST_DB_USERINFO", u.User.Username()+":"+password)
 	env.Setenv("TEST_DB_WRONG_PASSWORD_URL", wrong.String())
+	env.Setenv("TEST_DB_SINGLE_CONN_URL", single.String())
 	return nil
 }
 

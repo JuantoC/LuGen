@@ -1,0 +1,17 @@
+# CA1: lugen drain dummy processes every pending job and ends by itself with the count. The item that lugen run
+# had already filtered counts as completed.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested FIRST SECOND
+enqueue dummy $FIRST
+enqueue dummy $SECOND
+exitcode 0 lugen run dummy --item $FIRST
+itemstatus $FIRST filtered
+itemstatus $SECOND ingested
+
+exitcode 0 lugen drain dummy
+stdout '\Adrain: dummy: 2 completed, 0 failed\n\z'
+! stderr .
+itemstatus $FIRST filtered
+itemstatus $SECOND filtered
+jobcount 2 completed

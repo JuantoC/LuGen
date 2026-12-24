@@ -1,0 +1,11 @@
+# CA14: on a database without migrations the drain error line names the missing table, instead of reporting an
+# empty queue.
+resetdb
+! dbtable river_job
+
+! exec lugen drain dummy &
+killafter 30s
+wait
+exited 1
+! stdout .
+stderr '\Adrain error: [^\n]*river_job[^\n]*\n\z'

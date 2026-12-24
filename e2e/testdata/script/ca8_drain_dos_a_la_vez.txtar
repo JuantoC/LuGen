@@ -1,0 +1,27 @@
+# CA8: a second lugen drain neither waits for nor runs the job that another one has in progress; the first one
+# finishes it when the lock that holds it goes away.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+enqueue dummy $ITEM
+locktable content_items
+
+exec lugen drain dummy &first&
+waitlocked content_items
+killlastafter 40s
+
+exec lugen drain dummy &second&
+killlastafter 20s
+# wait fails if the command did not exit 0.
+wait second
+stdout '\Adrain: dummy: 0 completed, 0 failed\n\z'
+! stderr .
+jobcount 1 running
+everyjob attempt 1
+
+unlocktable
+wait first
+stdout '\Adrain: dummy: 1 completed, 0 failed\n\z'
+! stderr .
+itemstatus $ITEM filtered
+jobcount 1 completed

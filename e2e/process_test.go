@@ -226,11 +226,21 @@ func writeUntilError(fd int) error {
 }
 
 // cmdLockTable takes a table of the test database for a session of its own, until unlocktable or the end
-// of the script: locktable <name>.
+// of the script; another call adds a table to the same session: locktable <name>.
 func cmdLockTable(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) != 1 || stateOf(ts).lock != nil {
-		ts.Fatalf("usage: locktable <name>, once per script")
+	if neg || len(args) != 1 {
+		ts.Fatalf("usage: locktable <name>")
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
+	defer cancel()
+	if stateOf(ts).lock == nil {
+		beginLock(ts)
+	}
+	_, err := stateOf(ts).lock.Exec(ctx, "LOCK TABLE "+pgx.Identifier{args[0]}.Sanitize()+" IN ACCESS EXCLUSIVE MODE")
+	ts.Check(err)
+}
+
+func beginLock(ts *testscript.TestScript) {
 	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
 	defer cancel()
 	conn, err := pgx.Connect(ctx, testDatabaseURL())
@@ -239,28 +249,31 @@ func cmdLockTable(ts *testscript.TestScript, neg bool, args []string) {
 	ts.Defer(func() { releaseLock(ts) })
 	_, err = conn.Exec(ctx, "BEGIN")
 	ts.Check(err)
-	_, err = conn.Exec(ctx, "LOCK TABLE "+pgx.Identifier{args[0]}.Sanitize()+" IN ACCESS EXCLUSIVE MODE")
-	ts.Check(err)
 }
 
-// cmdWaitLocked waits until another session is queued behind the lock of locktable: waitlocked <name>.
+// cmdWaitLocked waits until another session is queued behind the lock of locktable, if a text is given with a
+// query that contains it: waitlocked <name> [text].
 func cmdWaitLocked(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) != 1 {
-		ts.Fatalf("usage: waitlocked <name>")
+	if neg || len(args) < 1 || len(args) > 2 {
+		ts.Fatalf("usage: waitlocked <name> [text]")
 	}
+	text := strings.Join(args[1:], "")
 	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
-		return waitForQueuedSession(ctx, conn, args[0])
+		return waitForQueuedSession(ctx, conn, args[0], text)
 	})
 }
 
-func waitForQueuedSession(ctx context.Context, conn *pgx.Conn, table string) error {
+func waitForQueuedSession(ctx context.Context, conn *pgx.Conn, table, text string) error {
 	const query = `
-SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND relation = to_regclass($1)) FROM pg_sleep(0.02)`
+SELECT EXISTS (
+	SELECT FROM pg_locks JOIN pg_stat_activity USING (pid)
+	WHERE NOT granted AND relation = to_regclass($1) AND strpos(query, $2) > 0
+) FROM pg_sleep(0.02)`
 	ctx, cancel := context.WithTimeout(ctx, waitLimit)
 	defer cancel()
 	for waiting := false; !waiting; {
-		if err := conn.QueryRow(ctx, query, table).Scan(&waiting); err != nil {
-			return fmt.Errorf("wait for a session queued on %s: %w", table, err)
+		if err := conn.QueryRow(ctx, query, table, text).Scan(&waiting); err != nil {
+			return fmt.Errorf("wait for a session queued on %s with %q in its query: %w", table, text, err)
 		}
 	}
 	return nil

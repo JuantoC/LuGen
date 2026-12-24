@@ -1,0 +1,24 @@
+# CA9: SIGTERM ends a lugen drain whose job waits for a lock of another session, while that lock is still held; the
+# drain that runs right after the lock is released processes that same job.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+enqueue dummy $ITEM
+locktable content_items
+
+! exec lugen drain dummy &
+waitlocked content_items
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Adrain error: [^\n]+\n\z'
+
+unlocktable
+itemstatus $ITEM ingested
+exitcode 0 lugen drain dummy
+stdout '\Adrain: dummy: 1 completed, 0 failed\n\z'
+! stderr .
+itemstatus $ITEM filtered
+jobcount 1 completed

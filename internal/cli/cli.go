@@ -42,6 +42,8 @@ func newRoot(deps Deps) *cobra.Command {
 		Version:      version,
 		SilenceUsage: true,
 	}
-	root.AddCommand(newConfigCmd(deps), newMigrateCmd(deps), newProfilesCmd(deps), newRunCmd(deps))
+	root.AddCommand(
+		newConfigCmd(deps), newDrainCmd(deps), newMigrateCmd(deps), newProfilesCmd(deps), newRunCmd(deps),
+	)
 	return root
 }

@@ -18,8 +18,17 @@ go run ./cmd/lugen config         # muestra la configuración en uso y si la bas
 go run ./cmd/lugen migrate        # aplica las migraciones pendientes (content_items y la cola de River)
 go run ./cmd/lugen profiles       # lista los perfiles de canal embebidos (no necesita base)
 go run ./cmd/lugen run dummy --item 1  # corre una sola etapa sobre un ítem ya cargado (necesita la base migrada)
+go run ./cmd/lugen drain dummy    # procesa los trabajos pendientes de la etapa y termina (necesita la base migrada)
 go build -o lugen ./cmd/lugen     # o compila el binario
 ```
+
+`lugen drain <etapa>` procesa los trabajos de la cola de esa etapa que ya se pueden correr o que vencen en
+segundos, y los que dejó a medias un proceso muerto, recién cuando pasaron más de 70 segundos desde que empezó el
+intento: antes no se distinguen de los de otro proceso vivo. No espera los que tienen una hora futura más lejana
+ni los que está corriendo otro proceso. Al terminar escribe `drain: <etapa>: <n> completed, <m> failed`. Sale con 1 si
+algún trabajo falló (con la causa de uno en stderr) o si no pudo llegar al final: configuración inválida, base
+caída o sin migrar, una señal o más de 5 minutos. Todavía ningún comando encola trabajos: sin cargar uno a mano
+en `river_job`, informa cero.
 
 ## Configuración
 
