@@ -1,0 +1,6 @@
+# CA21: without a port the database line shows 5432, the port actually used.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1/lugen_inexistente
+exitcode 1 lugen config
+stdout '\Aenv: dev\ndatabase: 127\.0\.0\.1:5432/lugen_inexistente\n'
+! stdout s3cr3t0
+! stderr s3cr3t0

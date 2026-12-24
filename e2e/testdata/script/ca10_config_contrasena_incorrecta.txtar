@@ -1,0 +1,10 @@
+# CA3 (causa-errores-cli): the test database with a wrong password reports the rejection in three lines on
+# stdout, without that password nor the user:password pair, and exits 1.
+env LUGEN_DATABASE_URL=$TEST_DB_WRONG_PASSWORD_URL
+exitcode 1 lugen config
+stdout '\Aenv: dev\ndatabase: [^\n]+\ndatabase status: error: [^\n]*password authentication failed[^\n]*\n\z'
+! stderr .
+! stdout contrasena-incorrecta
+! stderr contrasena-incorrecta
+! stdout $TEST_DB_USERINFO
+! stderr $TEST_DB_USERINFO

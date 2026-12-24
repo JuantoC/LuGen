@@ -1,0 +1,13 @@
+# CA6: a command that is still alive after a first signal dies by the next one. After the first signal lugen
+# config has to write its status line, and it cannot: its output is a full pipe that nobody reads.
+muteport MUTE_PORT
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:${MUTE_PORT}/lugen
+fifo stdout.fifo
+
+! exec sh -c 'exec lugen config >stdout.fifo' &
+waitdial MUTE_PORT
+fillfifo stdout.fifo
+killafter 10s
+signaluntildead TERM
+wait
+killedby TERM

@@ -1,0 +1,12 @@
+# CA1: lugen run dummy moves only the item it is given from ingested to filtered, prints one fixed line and
+# queues nothing.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested FIRST SECOND
+
+exitcode 0 lugen run dummy --item $FIRST
+stdout '\Arun: dummy: item '$FIRST': filtered\n\z'
+! stderr .
+itemstatus $FIRST filtered
+itemstatus $SECOND ingested
+emptytable river_job

@@ -11,7 +11,7 @@ import (
 func TestVersionPrintsTheReleaseNumber(t *testing.T) {
 	var out bytes.Buffer
 
-	code := cli.Run([]string{"--version"}, &out, io.Discard)
+	code := cli.Run(t.Context(), []string{"--version"}, cli.Deps{Stdout: &out, Stderr: io.Discard})
 
 	if code != 0 {
 		t.Fatalf("exit code = %d, want 0", code)

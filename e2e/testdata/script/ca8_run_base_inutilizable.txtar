@@ -1,0 +1,15 @@
+# CA8: a database that is down or rejects the password gives one run error line with the cause, without
+# credentials, and exit 1.
+# [ ] keeps the pattern itself from reading as an unreachable test database to .claude/bin/rojo.py.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+exitcode 1 lugen run dummy --item 1
+! stdout .
+stderr '\Arun error: [^\n]*connection[ ]refused[^\n]*\n\z'
+! stderr s3cr3t0
+
+env LUGEN_DATABASE_URL=$TEST_DB_WRONG_PASSWORD_URL
+exitcode 1 lugen run dummy --item 1
+! stdout .
+stderr '\Arun error: [^\n]*password authentication failed[^\n]*\n\z'
+! stderr contrasena-incorrecta
+! stderr $TEST_DB_USERINFO

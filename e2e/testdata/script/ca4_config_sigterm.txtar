@@ -1,0 +1,14 @@
+# CA4: SIGTERM ends a lugen config that is waiting for a mute database, with the error on its status line,
+# nothing on stderr and its own exit 1.
+muteport MUTE_PORT
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:${MUTE_PORT}/lugen
+
+! exec lugen config &
+waitdial MUTE_PORT
+# Less than the 5 s the database check waits: running out of them is not obeying the signal.
+killafter 3s
+signal TERM
+wait
+exited 1
+stdout '\Aenv: dev\ndatabase: [^\n]+\ndatabase status: error: [^\n]+\n\z'
+! stderr .

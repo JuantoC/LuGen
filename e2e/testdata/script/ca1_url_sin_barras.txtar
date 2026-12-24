@@ -1,0 +1,27 @@
+# CA1: a URL without // after the scheme is a one-line config error that shows no part of it, in both commands.
+# A URL that gets past the config stops inside pgx, before looking up any host on the real network.
+env PGSSLMODE=invalid
+env 'LUGEN_DATABASE_URL=postgresql:lugen:s3cr@3t@127.0.0.1:1/lugen'
+
+exitcode 1 lugen config
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]*//[^\n]*\n\z'
+! stderr 's3cr|3t|127\.0\.0\.1'
+
+exitcode 1 lugen migrate
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]*//[^\n]*\n\z'
+! stderr 's3cr|3t|127\.0\.0\.1'
+
+# Adding the // that the error asks for does not leak the password either: its literal @ is still an error.
+env 'LUGEN_DATABASE_URL=postgresql://lugen:s3cr@3t@127.0.0.1:1/lugen'
+
+exitcode 1 lugen config
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]*%40[^\n]*\n\z'
+! stderr 's3cr|3t|127\.0\.0\.1'
+
+exitcode 1 lugen migrate
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]*%40[^\n]*\n\z'
+! stderr 's3cr|3t|127\.0\.0\.1'

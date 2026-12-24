@@ -1,0 +1,22 @@
+# CA10: SIGTERM ends a lugen run that waits for a lock of another session, while that lock is still held; the
+# item stays as it was and the next run finishes the job.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+locktable content_items
+
+! exec lugen run dummy --item $ITEM &
+waitlocked content_items
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Arun error: [^\n]+\n\z'
+
+unlocktable
+itemstatus $ITEM ingested
+exitcode 0 lugen run dummy --item $ITEM
+stdout '\Arun: dummy: item '$ITEM': filtered\n\z'
+! stderr .
+itemstatus $ITEM filtered

@@ -1,0 +1,17 @@
+# CA5: when one address refuses and the next one takes the connection but never answers, config and migrate
+# still name both in their single error line, without tabs nor the password, and exit 1.
+# [ ] keeps the pattern itself from reading as an unreachable test database to .claude/bin/rojo.py.
+muteport MUTE_PORT
+
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@/lugen?host=127.0.0.1,127.0.0.1&port=1,${MUTE_PORT}
+exitcode 1 lugen config
+! stderr .
+! stdout s3cr3t0
+stdout '\Aenv: dev\ndatabase: [^\n]+\ndatabase status: error: [^\n\t]*127\.0\.0\.1:1\b[^\n\t]*connection[ ]refused[^\n\t]*127\.0\.0\.1:'${MUTE_PORT}'\b[^\n\t]*\n\z'
+
+# The same in migrate, with a deadline per address in the URL.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@/lugen?host=127.0.0.1,127.0.0.1&port=1,${MUTE_PORT}&connect_timeout=1
+exitcode 1 lugen migrate
+! stdout .
+! stderr s3cr3t0
+stderr '\Amigrate error: [^\n\t]*127\.0\.0\.1:1\b[^\n\t]*connection[ ]refused[^\n\t]*127\.0\.0\.1:'${MUTE_PORT}'\b[^\n\t]*\n\z'

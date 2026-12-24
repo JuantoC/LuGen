@@ -1,0 +1,16 @@
+# CA24: a job whose kind no worker handles does not stop the others nor keep lugen drain running: it counts as
+# failed, and stderr has a single line that names the kind.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested OLD ITEM
+enqueuekind dummy_before_rename $OLD
+enqueue dummy $ITEM
+
+! exec lugen drain dummy &
+killafter 10s
+wait
+exited 1
+stdout '\Adrain: dummy: 1 completed, 1 failed\n\z'
+stderr '\Adrain error: 1 jobs failed: [^\n]*dummy_before_rename[^\n]*\n\z'
+itemstatus $ITEM filtered
+itemstatus $OLD ingested

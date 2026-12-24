@@ -12,11 +12,54 @@ cómo se prueba, en [`e2e/README.md`](../e2e/README.md).
 ## Instalación local
 
 ```bash
-cp .env.example .env              # configuración local (git la ignora)
 docker compose up -d db           # levanta Postgres
 go run ./cmd/lugen --help         # ejecuta la CLI
+go run ./cmd/lugen config         # muestra la configuración en uso y si la base responde
+go run ./cmd/lugen migrate        # aplica las migraciones pendientes (content_items y la cola de River)
+go run ./cmd/lugen profiles       # lista los perfiles de canal embebidos (no necesita base)
+go run ./cmd/lugen run dummy --item 1  # corre una sola etapa sobre un ítem ya cargado (necesita la base migrada)
+go run ./cmd/lugen drain dummy    # procesa los trabajos pendientes de la etapa y termina (necesita la base migrada)
 go build -o lugen ./cmd/lugen     # o compila el binario
 ```
+
+`lugen drain <etapa>` procesa los trabajos de la cola de esa etapa que ya se pueden correr o que vencen en
+segundos, y los que dejó a medias un proceso muerto, recién cuando pasaron más de 70 segundos desde que empezó el
+intento: antes no se distinguen de los de otro proceso vivo. No espera los que tienen una hora futura más lejana
+ni los que está corriendo otro proceso. Al terminar escribe `drain: <etapa>: <n> completed, <m> failed`. Sale con 1 si
+algún trabajo falló (con la causa de uno en stderr) o si no pudo llegar al final: configuración inválida, base
+caída o sin migrar, una señal o más de 5 minutos. Todavía ningún comando encola trabajos: sin cargar uno a mano
+en `river_job`, informa cero.
+
+## Configuración
+
+LuGen no lee el archivo `.env`: la configuración sale de dos variables de entorno, y una variable vacía o
+ausente toma su default, pensado para desarrollo local con el Postgres de Compose.
+
+| Variable | Valores | Default |
+|---|---|---|
+| `LUGEN_ENV` | `dev` o `prod` | `dev` |
+| `LUGEN_DATABASE_URL` | URL `postgres://` o `postgresql://` | `postgresql://lugen:lugen@localhost:5432/lugen` |
+
+`lugen config` muestra la configuración en uso (la dirección de la base, sin usuario ni contraseña) y si la
+base responde; termina con exit 1 si una variable es inválida o la base no responde. `.env.example` lista las
+variables por si querés exportarlas desde tu shell o pasarlas a Compose.
+
+## Perfiles de canal
+
+Cada canal es un archivo `internal/core/profiles/channels/<nombre>.yaml`, embebido en el binario: el nombre
+del perfil es el del archivo sin `.yaml`. Campos:
+
+| Campo | Valores | Obligatorio |
+|---|---|---|
+| `topic` | texto no vacío: el tema del canal | sí |
+| `language` | `es` o `en` | sí |
+| `publish.network` | `youtube` | sí |
+| `publish.mode` | `private`, `unlisted` o `public` | no (default `private`) |
+
+Una clave desconocida o repetida invalida el archivo. `lugen profiles` lista una línea
+`<nombre>: <idioma>: <tema>` por perfil, ordenadas por nombre; si algún perfil es inválido no lista ninguno,
+escribe en stderr una línea `profile error: <nombre>: <campo>: <mensaje>` por error (`-` como campo si el
+problema es el archivo entero) y termina con exit 1. No lee la configuración ni se conecta a la base.
 
 ## Docker
 
@@ -38,6 +81,8 @@ Un módulo de Go con un binario, `lugen`. Monolito modular: una etapa por paquet
   perfiles de canal), a medida que se construye.
 - `internal/stages/<etapa>/`: una por etapa del pipeline (ingest, filter, script, voice, render, publish).
   Una etapa no importa a otra: se comunican por la base y la cola.
+  `dummy` es una etapa de prueba: pasa un ítem de `ingested` a `filtered`. Todavía no hay un comando que cargue
+  ítems: para probarla a mano hay que insertar uno en `content_items` con SQL.
 
 Las dependencias van hacia adentro: `cmd` usa la CLI, la CLI usa etapas y núcleo, las etapas usan el núcleo
 y el núcleo no importa a nadie de arriba. Lo controla `depguard` en `.golangci.yml`.

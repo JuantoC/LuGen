@@ -1,0 +1,9 @@
+# CA16: an invalid configuration gives one config error line per variable and nothing else, without the password.
+env LUGEN_ENV=staging
+env LUGEN_DATABASE_URL=mysql://lugen:s3cr3t0@localhost:5432/lugen
+
+exitcode 1 lugen drain dummy
+! stdout .
+stderr '\Aconfig error: LUGEN_ENV: [^\n]+\nconfig error: LUGEN_DATABASE_URL: [^\n]+\n\z'
+! stderr s3cr3t0
+! stderr 'drain error'

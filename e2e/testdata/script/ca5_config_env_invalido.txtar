@@ -1,0 +1,5 @@
+# CA5: an unknown LUGEN_ENV is reported once on stderr; nothing on stdout.
+env LUGEN_ENV=staging
+exitcode 1 lugen config
+! stdout .
+stderr '\Aconfig error: LUGEN_ENV: [^\n]+\n\z'

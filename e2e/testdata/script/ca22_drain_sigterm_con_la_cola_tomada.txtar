@@ -1,0 +1,18 @@
+# CA22: SIGTERM ends a lugen drain that waits for the table of the queue, while another session still holds it.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+enqueue dummy $ITEM
+locktable river_job
+
+! exec lugen drain dummy &
+waitlocked river_job
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Adrain error: [^\n]+\n\z'
+
+unlocktable
+itemstatus $ITEM ingested

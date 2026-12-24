@@ -1,0 +1,27 @@
+# CA2: two lugen migrate at once, with the goose table created and the migrations pending, both end well: exit 0,
+# one fixed line on stdout and nothing on stderr.
+resetdb
+pendingdb
+dbtable goose_db_version
+! dbtable content_items
+locktable goose_db_version
+
+env PGAPPNAME=lugen_e2e_migrate_1
+exec lugen migrate &first&
+env PGAPPNAME=lugen_e2e_migrate_2
+exec lugen migrate &second&
+# Both have to be migrating before the table is released: one after the other never collides.
+waitmigrating lugen_e2e_migrate_1 lugen_e2e_migrate_2
+unlocktable
+
+# wait fails if the command did not exit 0.
+wait first
+stdout '\Amigrations: ok\n\z'
+! stderr .
+wait second
+stdout '\Amigrations: ok\n\z'
+! stderr .
+
+dbtable content_items
+dbtable river_job
+dbtable river_migration

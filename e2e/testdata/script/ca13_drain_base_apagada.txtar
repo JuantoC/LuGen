@@ -1,0 +1,12 @@
+# CA13: against a database that is down, lugen drain ends by itself with one drain error line with the cause,
+# without credentials, and exit 1.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+
+! exec lugen drain dummy &
+killafter 10s
+wait
+exited 1
+! stdout .
+# [ ] keeps the pattern itself from reading as an unreachable test database to .claude/bin/rojo.py.
+stderr '\Adrain error: [^\n]*connection[ ]refused[^\n]*\n\z'
+! stderr s3cr3t0

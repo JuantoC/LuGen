@@ -1,0 +1,8 @@
+# CA4 (causa-errores-cli): a database that rejects the password gives one migrate error line on stderr with
+# the cause, without secrets, and exit 1.
+env LUGEN_DATABASE_URL=$TEST_DB_WRONG_PASSWORD_URL
+exitcode 1 lugen migrate
+! stdout .
+stderr '\Amigrate error: [^\n]*password authentication failed[^\n]*\n\z'
+! stderr contrasena-incorrecta
+! stderr $TEST_DB_USERINFO

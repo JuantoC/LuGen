@@ -1,0 +1,21 @@
+# CA2: migrate stops at an unescaped password with the config error, before trying to connect anywhere.
+# A URL that gets past the config stops inside pgx, before looking up the host "lugen" on the real network.
+env PGSSLMODE=invalid
+
+env 'LUGEN_DATABASE_URL=postgresql://lugen:123/s3cr3t@127.0.0.1:1/lugen'
+exitcode 1 lugen migrate
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]+\n\z'
+! stderr 'migrate error|123|s3cr3t'
+
+env 'LUGEN_DATABASE_URL=postgresql://lugen:123?s3cr3t@127.0.0.1:1/lugen'
+exitcode 1 lugen migrate
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]+\n\z'
+! stderr 'migrate error|123|s3cr3t'
+
+env 'LUGEN_DATABASE_URL=postgresql://lugen:123#s3cr3t@127.0.0.1:1/lugen'
+exitcode 1 lugen migrate
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]+\n\z'
+! stderr 'migrate error|123|s3cr3t'

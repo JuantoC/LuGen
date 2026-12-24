@@ -1,0 +1,7 @@
+# CA8: both variables invalid give one line each, LUGEN_ENV first.
+env LUGEN_ENV=staging
+env LUGEN_DATABASE_URL=mysql://lugen:s3cr3t0@localhost:5432/lugen
+exitcode 1 lugen config
+! stdout .
+stderr '\Aconfig error: LUGEN_ENV: [^\n]+\nconfig error: LUGEN_DATABASE_URL: [^\n]+\n\z'
+! stderr s3cr3t0

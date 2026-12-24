@@ -1,0 +1,13 @@
+# CA18: --help and --version answer as before with invalid variables and no database.
+env LUGEN_ENV=staging
+env LUGEN_DATABASE_URL=mysql://lugen:s3cr3t0@127.0.0.1:1/lugen
+
+exitcode 0 lugen --help
+stdout 'turns recent scientific papers into short videos'
+! stdout 'config error'
+! stderr .
+
+exitcode 0 lugen --version
+stdout '\Alugen version 0\.1\.0\n\z'
+! stdout 'config error'
+! stderr .

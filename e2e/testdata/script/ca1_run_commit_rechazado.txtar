@@ -1,0 +1,11 @@
+# CA1: the filtered line is true. When the update of the item succeeds but Postgres rejects the commit, lugen run
+# reports the cause in one run error line instead of a success, and the item stays in ingested.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+rejectcommit
+
+exitcode 1 lugen run dummy --item $ITEM
+! stdout .
+stderr '\Arun error: [^\n]*commit rejected by the test[^\n]*\n\z'
+itemstatus $ITEM ingested

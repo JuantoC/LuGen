@@ -1,0 +1,14 @@
+# CA5: when every address fails, config and migrate give the cause of each one in their single error line,
+# without tabs nor the password, and exit 1.
+# [ ] keeps the pattern itself from reading as an unreachable test database to .claude/bin/rojo.py.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@/lugen?host=127.0.0.1,127.0.0.1&port=1,2
+
+exitcode 1 lugen config
+stdout '\Aenv: dev\ndatabase: [^\n]+\ndatabase status: error: [^\n\t]*127\.0\.0\.1:1\b[^\n\t]*connection[ ]refused[^\n\t]*127\.0\.0\.1:2\b[^\n\t]*connection[ ]refused[^\n\t]*\n\z'
+! stderr .
+! stdout s3cr3t0
+
+exitcode 1 lugen migrate
+! stdout .
+stderr '\Amigrate error: [^\n\t]*127\.0\.0\.1:1\b[^\n\t]*connection[ ]refused[^\n\t]*127\.0\.0\.1:2\b[^\n\t]*connection[ ]refused[^\n\t]*\n\z'
+! stderr s3cr3t0

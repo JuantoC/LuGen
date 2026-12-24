@@ -1,0 +1,21 @@
+# CA1: a password with an unescaped separator is a one-line config error that shows no part of it.
+# A URL that gets past the config stops inside pgx, before looking up the host "lugen" on the real network.
+env PGSSLMODE=invalid
+
+env 'LUGEN_DATABASE_URL=postgresql://lugen:123/s3cr3t@127.0.0.1:1/lugen'
+exitcode 1 lugen config
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]+\n\z'
+! stderr '123|s3cr3t'
+
+env 'LUGEN_DATABASE_URL=postgresql://lugen:123?s3cr3t@127.0.0.1:1/lugen'
+exitcode 1 lugen config
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]+\n\z'
+! stderr '123|s3cr3t'
+
+env 'LUGEN_DATABASE_URL=postgresql://lugen:123#s3cr3t@127.0.0.1:1/lugen'
+exitcode 1 lugen config
+! stdout .
+stderr '\Aconfig error: LUGEN_DATABASE_URL: [^\n]+\n\z'
+! stderr '123|s3cr3t'

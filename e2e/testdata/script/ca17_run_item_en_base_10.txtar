@@ -1,0 +1,17 @@
+# CA17: --item is read in base 10: leading zeros do not make it octal, and a hexadecimal is a usage error.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ID1 ID2 ID3 ID4 ID5 ID6 ID7 ID8 ID9 ID10
+itemstatus 8 ingested
+itemstatus 10 ingested
+
+exitcode 0 lugen run dummy --item 010
+stdout '\Arun: dummy: item 10: filtered\n\z'
+! stderr .
+itemstatus 10 filtered
+itemstatus 8 ingested
+
+exitcode 1 lugen run dummy --item 0x8
+! stdout .
+stderr '\AError: [^\n]*\bitem\b[^\n]*\n\z'
+itemstatus 8 ingested

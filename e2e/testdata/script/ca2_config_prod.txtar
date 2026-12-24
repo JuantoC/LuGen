@@ -1,0 +1,4 @@
+# CA2: LUGEN_ENV=prod is accepted and shown first.
+env LUGEN_ENV=prod
+exitcode 0 lugen config
+stdout '\Aenv: prod\n'

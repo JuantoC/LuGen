@@ -1,0 +1,12 @@
+# CA2: a second lugen run dummy on the same item says and leaves the same as the first one.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ITEM
+
+exitcode 0 lugen run dummy --item $ITEM
+itemstatus $ITEM filtered
+
+exitcode 0 lugen run dummy --item $ITEM
+stdout '\Arun: dummy: item '$ITEM': filtered\n\z'
+! stderr .
+itemstatus $ITEM filtered

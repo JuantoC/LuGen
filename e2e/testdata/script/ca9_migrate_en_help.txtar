@@ -1,0 +1,4 @@
+# CA9: lugen --help lists the migrate command with its short description.
+exitcode 0 lugen --help
+stdout '(?m)^\s+migrate\s+\S'
+! stderr .

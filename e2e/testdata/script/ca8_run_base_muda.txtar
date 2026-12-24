@@ -1,0 +1,13 @@
+# CA8: against a database that takes the connection and never answers, with no deadline in the URL, lugen run
+# gives up by itself with one run error line on stderr, without the password, and exit 1.
+muteport MUTE_PORT
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:${MUTE_PORT}/lugen
+
+! exec lugen run dummy --item 1 &
+killafter 10s
+waitdial MUTE_PORT
+wait
+exited 1
+! stdout .
+stderr '\Arun error: [^\n]+\n\z'
+! stderr s3cr3t0

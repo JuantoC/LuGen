@@ -1,0 +1,15 @@
+# CA2: SIGINT ends a lugen migrate that is waiting for a mute database, with
+# one migrate error line on stderr and its own exit 1.
+muteport MUTE_PORT
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:${MUTE_PORT}/lugen
+
+! exec lugen migrate &
+waitdial MUTE_PORT
+# Less than the 5 s the database check waits: running out of them is not obeying the signal.
+killafter 3s
+signal INT
+wait
+exited 1
+! stdout .
+stderr '\Amigrate error: [^\n]+\n\z'
+! stderr s3cr3t0

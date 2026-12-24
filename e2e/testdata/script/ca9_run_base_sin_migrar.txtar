@@ -1,0 +1,9 @@
+# CA9: on a database without migrations the run error line names the missing table, instead of saying that the
+# item was not found.
+resetdb
+! dbtable content_items
+
+exitcode 1 lugen run dummy --item 1
+! stdout .
+stderr '\Arun error: [^\n]*content_items[^\n]*\n\z'
+! stderr 'not found'
