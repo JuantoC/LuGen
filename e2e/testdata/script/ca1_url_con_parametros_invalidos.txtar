@@ -1,0 +1,29 @@
+# CA1: when pgx cannot parse the parameters of the URL, the error says what to check and shows no part of the
+# password: pgx masks it only on a best-effort basis, and an unescaped & cuts it in two.
+env LUGEN_DATABASE_URL='postgresql://127.0.0.1:1/lugen?user=lugen&password=abc&s3cr3t0'
+exitcode 1 lugen config
+stdout '\Aenv: dev\ndatabase: 127\.0\.0\.1:1/lugen\ndatabase status: error: [^\n]*percent-encoded[^\n]*\n\z'
+! stdout s3cr3t0
+! stderr s3cr3t0
+exitcode 1 lugen migrate
+stderr '\Amigrate error: [^\n]*percent-encoded[^\n]*\n\z'
+! stderr s3cr3t0
+exitcode 1 lugen run dummy --item 1
+stderr '\Arun error: [^\n]*percent-encoded[^\n]*\n\z'
+! stderr s3cr3t0
+exitcode 1 lugen drain dummy
+stderr '\Adrain error: [^\n]*percent-encoded[^\n]*\n\z'
+! stderr s3cr3t0
+
+# A value that pgx rejects, in a URL whose password is well escaped.
+env LUGEN_DATABASE_URL='postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen?pool_max_conns=abc'
+exitcode 1 lugen migrate
+stderr '\Amigrate error: [^\n]*parameters after the \?[^\n]*\n\z'
+! stderr s3cr3t0
+
+# pgx also reads the PG* variables, so the error names them.
+env PGSSLMODE=invalid
+env LUGEN_DATABASE_URL='postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen'
+exitcode 1 lugen migrate
+stderr '\Amigrate error: [^\n]*PG\* environment variables[^\n]*\n\z'
+! stderr s3cr3t0
