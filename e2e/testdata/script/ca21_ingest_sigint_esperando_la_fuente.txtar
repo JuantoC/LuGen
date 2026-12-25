@@ -1,0 +1,16 @@
+# CA21: SIGINT ends a lugen ingest that waits for a source that does not answer, with nothing stored.
+resetdb
+exitcode 0 lugen migrate
+muteport MUTE_PORT
+feedprofile astro http://127.0.0.1:${MUTE_PORT}/feed/
+
+! exec lugentest ingest astro &
+waitdial MUTE_PORT
+killafter 10s
+signal INT
+wait
+exited 1
+! stdout .
+stderr '\Aingest error: [^\n]+\n\z'
+emptytable content_items
+emptytable articles

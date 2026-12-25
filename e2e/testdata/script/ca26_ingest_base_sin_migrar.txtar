@@ -1,0 +1,48 @@
+# CA26: on a database without migrations, lugen ingest ends with one line that names the missing table.
+resetdb
+servefeed FEED_URL
+feedprofile astro $FEED_URL
+
+exitcode 1 lugentest ingest astro
+! stdout .
+stderr '\Aingest error: [^\n]*(articles|content_items)[^\n]*does not exist[^\n]*\n\z'
+! stderr $TEST_DB_USERINFO
+! dbtable articles
+
+-- feed/page1.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>Webb looks at a star</title>
+<link>https://news.test/webb/?utm_source=rss</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>The telescope looked at a star.</p><p>It was bright.</p>]]></content:encoded>
+</item>
+<item>
+<title>APOD: a nebula</title>
+<link>https://news.test/apod/</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>A picture that is long enough.</p>]]></content:encoded>
+</item>
+<item>
+<title>A crew returns to the Moon</title>
+<link>https://news.test/moon/</link>
+<pubDate>{{daysAgo 6}}</pubDate>
+<content:encoded><![CDATA[<p>Four astronauts &amp; one capsule.</p>]]></content:encoded>
+</item>
+<item>
+<title>Media advisory</title>
+<link>https://news.test/short/</link>
+<pubDate>{{daysAgo 2}}</pubDate>
+<content:encoded><![CDATA[<p>Call us.</p>]]></content:encoded>
+</item>
+<item>
+<title>An old launch</title>
+<link>https://news.test/old/</link>
+<pubDate>{{daysAgo 8}}</pubDate>
+<content:encoded><![CDATA[<p>This launch was long ago.</p>]]></content:encoded>
+</item>
+</channel>
+</rss>

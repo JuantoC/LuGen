@@ -1,0 +1,25 @@
+# CA13: when page 20 still has new notes of the window, lugen ingest does not ask for page 21, stores what it read and
+# warns in one line.
+resetdb
+exitcode 0 lugen migrate
+servefeed FEED_URL
+feedprofile astro $FEED_URL
+
+exitcode 0 lugentest ingest astro
+stdout '\Aingest: astro: 20 new, 0 rejected, 0 already known, 0 ignored\n\z'
+stderr '\Aingest warning: [^\n]*limit of 20 pages[^\n]*\n\z'
+feedrequests 20
+
+-- feed/every.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>Note {{.Page}}</title>
+<link>https://news.test/?p={{.Page}}</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>One of the notes of page {{.Page}}.</p>]]></content:encoded>
+</item>
+</channel>
+</rss>

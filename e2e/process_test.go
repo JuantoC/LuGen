@@ -35,6 +35,7 @@ type scriptState struct {
 	mutePorts  map[string]*net.TCPListener
 	fifos      map[string]int
 	lock       *pgx.Conn
+	feed       *feedServer
 }
 
 func newScriptState() *scriptState {

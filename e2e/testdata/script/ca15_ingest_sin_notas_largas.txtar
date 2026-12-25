@@ -1,0 +1,64 @@
+# CA15: if no note of the window that is not excluded reaches the minimum length, lugen ingest fails and stores nothing,
+# not even the discards. A long note that is excluded or old does not count.
+resetdb
+exitcode 0 lugen migrate
+servefeed FEED_URL
+feedprofile astro $FEED_URL
+
+exitcode 1 lugentest ingest astro
+! stdout .
+stderr '\Aingest error: [^\n]*no article of the last 7 days reaches the minimum text length[^\n]*\n\z'
+
+# Without the short one, the window has no note that is not excluded.
+cp excluded.xml feed/page1.xml
+exitcode 1 lugentest ingest astro
+! stdout .
+stderr '\Aingest error: [^\n]*no article of the last 7 days reaches the minimum text length[^\n]*\n\z'
+emptytable content_items
+emptytable articles
+
+-- feed/page1.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>APOD: a nebula</title>
+<link>https://news.test/apod/</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>A picture that is long enough.</p>]]></content:encoded>
+</item>
+<item>
+<title>Media advisory</title>
+<link>https://news.test/short/</link>
+<pubDate>{{daysAgo 2}}</pubDate>
+<content:encoded><![CDATA[<p>Call us.</p>]]></content:encoded>
+</item>
+<item>
+<title>An old launch</title>
+<link>https://news.test/old/</link>
+<pubDate>{{daysAgo 8}}</pubDate>
+<content:encoded><![CDATA[<p>This launch was long ago.</p>]]></content:encoded>
+</item>
+</channel>
+</rss>
+
+-- excluded.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>APOD: a nebula</title>
+<link>https://news.test/apod/</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>A picture that is long enough.</p>]]></content:encoded>
+</item>
+<item>
+<title>An old launch</title>
+<link>https://news.test/old/</link>
+<pubDate>{{daysAgo 8}}</pubDate>
+<content:encoded><![CDATA[<p>This launch was long ago.</p>]]></content:encoded>
+</item>
+</channel>
+</rss>

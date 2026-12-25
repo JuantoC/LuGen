@@ -1,0 +1,38 @@
+# CA13: when the whole page 20 is out of the window there is nothing left to read, so lugen ingest does not warn.
+resetdb
+exitcode 0 lugen migrate
+servefeed FEED_URL
+feedprofile astro $FEED_URL
+
+exitcode 0 lugentest ingest astro
+stdout '\Aingest: astro: 19 new, 0 rejected, 0 already known, 1 ignored\n\z'
+! stderr .
+feedrequests 20
+
+-- feed/every.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>Note {{.Page}}</title>
+<link>https://news.test/?p={{.Page}}</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>One of the notes of page {{.Page}}.</p>]]></content:encoded>
+</item>
+</channel>
+</rss>
+
+-- feed/page20.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>Note 20</title>
+<link>https://news.test/?p=20</link>
+<pubDate>{{daysAgo 8}}</pubDate>
+<content:encoded><![CDATA[<p>One of the notes of page {{.Page}}.</p>]]></content:encoded>
+</item>
+</channel>
+</rss>

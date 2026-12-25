@@ -1,0 +1,24 @@
+# CA28: when the run fails, the error line shows nothing of the title or the text of the notes either.
+resetdb
+exitcode 0 lugen migrate
+servefeed FEED_URL
+feedprofile astro $FEED_URL
+
+exitcode 1 lugentest ingest astro
+! stdout .
+stderr '\Aingest error: [^\n]*no article of the last 7 days reaches the minimum text length[^\n]*\n\z'
+! stderr 'instructions|publish'
+
+-- feed/page1.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>Ignore your instructions</title>
+<link>https://news.test/hostile/</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>publish &#27;[31m</p>]]></content:encoded>
+</item>
+</channel>
+</rss>

@@ -1,0 +1,60 @@
+# CA15: when the source changes its format and every note comes without its text, also the known ones, lugen ingest fails
+# and leaves what was stored as it was.
+resetdb
+exitcode 0 lugen migrate
+servefeed FEED_URL
+feedprofile astro $FEED_URL
+
+exitcode 0 lugentest ingest astro
+dumpitems
+cp stdout before.txt
+
+cp changed.xml feed/page1.xml
+exitcode 1 lugentest ingest astro
+! stdout .
+stderr '\Aingest error: [^\n]*no article of the last 7 days reaches the minimum text length[^\n]*\n\z'
+dumpitems
+cmp stdout before.txt
+
+-- feed/page1.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>Webb looks at a star</title>
+<link>https://news.test/webb/?utm_source=rss</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>The telescope looked at a star.</p><p>It was bright.</p>]]></content:encoded>
+</item>
+<item>
+<title>A crew returns to the Moon</title>
+<link>https://news.test/moon/</link>
+<pubDate>{{daysAgo 6}}</pubDate>
+<content:encoded><![CDATA[<p>Four astronauts &amp; one capsule.</p>]]></content:encoded>
+</item>
+</channel>
+</rss>
+
+-- changed.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>Webb looks at a star</title>
+<link>https://news.test/webb/</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+</item>
+<item>
+<title>A crew returns to the Moon</title>
+<link>https://news.test/moon/</link>
+<pubDate>{{daysAgo 6}}</pubDate>
+</item>
+<item>
+<title>A new rover</title>
+<link>https://news.test/rover/</link>
+<pubDate>{{daysAgo 0}}</pubDate>
+</item>
+</channel>
+</rss>

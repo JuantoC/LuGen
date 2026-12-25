@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -38,7 +39,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	if err := buildLugen(dir); err != nil {
+	if err := buildPrograms(dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -53,17 +54,25 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// buildLugen compiles the real binary; with GOCOVERDIR set it is instrumented so the scripts add
-// to the coverage (https://go.dev/doc/build-cover).
-func buildLugen(dir string) error {
-	args := []string{"build", "-o", filepath.Join(dir, "lugen")}
+// buildPrograms compiles the real binary, and lugentest for the scripts that need profiles of their own.
+func buildPrograms(dir string) error {
+	return errors.Join(
+		build(filepath.Join(dir, "lugen"), "github.com/JuantoC/LuGen/cmd/lugen"),
+		build(filepath.Join(dir, "lugentest"), "github.com/JuantoC/LuGen/e2e/testdata/lugentest"),
+	)
+}
+
+// build instruments the binary if GOCOVERDIR is set, so the scripts add to the coverage
+// (https://go.dev/doc/build-cover).
+func build(output, pkg string) error {
+	args := []string{"build", "-o", output}
 	if os.Getenv("GOCOVERDIR") != "" {
 		args = append(args, "-cover", "-covermode=atomic", "-coverpkg=github.com/JuantoC/LuGen/...")
 	}
-	//nolint:gosec // G204: builds this module's own binary; the arguments are fixed above.
-	out, err := exec.CommandContext(context.Background(), "go", append(args, "github.com/JuantoC/LuGen/cmd/lugen")...).CombinedOutput()
+	//nolint:gosec // G204: builds this module's own binaries; the arguments are fixed above.
+	out, err := exec.CommandContext(context.Background(), "go", append(args, pkg)...).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("build lugen: %w\n%s", err, out)
+		return fmt.Errorf("build %s: %w\n%s", pkg, err, out)
 	}
 	return nil
 }
@@ -88,6 +97,7 @@ func TestScripts(t *testing.T) {
 		Setup: func(env *testscript.Env) error {
 			env.Values[scriptStateKey{}] = newScriptState()
 			env.Setenv("PATH", os.Getenv(binDirEnv)+string(os.PathListSeparator)+env.Getenv("PATH"))
+			env.Setenv(profilesEnv, filepath.Join(env.WorkDir, "profiles"))
 			return setTestDatabase(env)
 		},
 		Cmds: map[string]func(ts *testscript.TestScript, neg bool, args []string){
@@ -108,6 +118,12 @@ func TestScripts(t *testing.T) {
 			"waitrejected":    holdingDatabase(&dbMu, cmdWaitRejected),
 			"locktable":       holdingDatabase(&dbMu, cmdLockTable),
 			"waitlocked":      holdingDatabase(&dbMu, cmdWaitLocked),
+			"dumpitems":       holdingDatabase(&dbMu, cmdDumpItems),
+			"waitblocked":     holdingDatabase(&dbMu, cmdWaitBlocked),
+			"servefeed":       cmdServeFeed,
+			"feedstatus":      cmdFeedStatus,
+			"feedrequests":    cmdFeedRequests,
+			"feedprofile":     cmdFeedProfile,
 			"waitmigrating":   holdingDatabase(&dbMu, cmdWaitMigrating),
 			"unlocktable":     holdingDatabase(&dbMu, cmdUnlockTable),
 			"muteport":        cmdMutePort,
@@ -125,8 +141,8 @@ func TestScripts(t *testing.T) {
 }
 
 // setTestDatabase points lugen at the test database and exposes to the scripts what they assert
-// against: the address without credentials, the user:password pair, a URL with a wrong password and one
-// that limits the pool to a single connection.
+// against: the address without credentials, the user:password pair, a URL with a wrong password, one that
+// limits the pool to a single connection and one whose transactions are repeatable read by default.
 func setTestDatabase(env *testscript.Env) error {
 	raw := testDatabaseURL()
 	u, err := url.Parse(raw)
@@ -140,17 +156,24 @@ func setTestDatabase(env *testscript.Env) error {
 	}
 	wrong := *u
 	wrong.User = url.UserPassword(u.User.Username(), wrongPassword)
-	single := *u
-	query := single.Query()
-	query.Set("pool_max_conns", "1")
-	single.RawQuery = query.Encode()
 
 	env.Setenv("LUGEN_DATABASE_URL", raw)
 	env.Setenv("TEST_DB_ADDRESS", net.JoinHostPort(u.Hostname(), port)+u.Path)
 	env.Setenv("TEST_DB_USERINFO", u.User.Username()+":"+password)
 	env.Setenv("TEST_DB_WRONG_PASSWORD_URL", wrong.String())
-	env.Setenv("TEST_DB_SINGLE_CONN_URL", single.String())
+	env.Setenv("TEST_DB_SINGLE_CONN_URL", withParameter(u, "pool_max_conns", "1"))
+	env.Setenv("TEST_DB_REPEATABLE_READ_URL",
+		withParameter(u, "options", `-c default_transaction_isolation=repeatable\ read`))
 	return nil
+}
+
+func withParameter(base *url.URL, name, value string) string {
+	u := *base
+	query := u.Query()
+	query.Set(name, value)
+	// pgx takes a plus sign as it is, and not as a space.
+	u.RawQuery = strings.ReplaceAll(query.Encode(), "+", "%20")
+	return u.String()
 }
 
 // cmdExitCode runs a program like exec and asserts its exact exit code: exitcode <n> <prog> [args...].

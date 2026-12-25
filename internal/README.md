@@ -17,10 +17,23 @@ go run ./cmd/lugen --help         # ejecuta la CLI
 go run ./cmd/lugen config         # muestra la configuración en uso y si la base responde
 go run ./cmd/lugen migrate        # aplica las migraciones pendientes (content_items, articles y la cola de River)
 go run ./cmd/lugen profiles       # lista los perfiles de canal embebidos (no necesita base)
+go run ./cmd/lugen ingest astro-es  # trae las notas nuevas de la fuente del perfil (necesita la base migrada)
 go run ./cmd/lugen run dummy --item 1  # corre una sola etapa sobre un ítem ya cargado (necesita la base migrada)
 go run ./cmd/lugen drain dummy    # procesa los trabajos pendientes de la etapa y termina (necesita la base migrada)
 go build -o lugen ./cmd/lugen     # o compila el binario
 ```
+
+`lugen ingest <perfil>` lee el feed de la fuente del perfil y guarda en `articles` las notas nuevas de los últimos 7
+días, cada una con su ítem en `content_items`: `ingested`, o `rejected` con su motivo si el título empieza con un
+prefijo excluido (`excluded title prefix`) o el texto no llega al largo mínimo (`text too short`). Correrlo de nuevo
+no repite ni cambia lo guardado. Necesita la base migrada (`lugen migrate`). Al terminar escribe
+`ingest: <perfil>: <n> new, <n> rejected, <n> already known, <n> ignored`; las ignoradas son las viejas, las de fecha
+futura y las que no traen fecha, título o URL válidos, y no se guardan. Lee hasta 20 páginas del feed: si quedaban más,
+guarda lo leído y avisa en stderr con `ingest warning: `. Guarda todo o nada: sale con 1, sin guardar, si la
+configuración o un perfil es inválido, si el perfil no existe o no tiene fuente, si la base no responde o está sin
+migrar, si la fuente falla (caída después de 3 intentos, un estado de error, algo que no es RSS, un feed vacío o una
+página de más de 10 MB), si ninguna nota no excluida de los 7 días llega al largo mínimo, o con una señal o más de 5
+minutos.
 
 `lugen drain <etapa>` procesa los trabajos de la cola de esa etapa que ya se pueden correr o que vencen en
 segundos, y los que dejó a medias un proceso muerto, recién cuando pasaron más de 70 segundos desde que empezó el
@@ -96,8 +109,8 @@ Un módulo de Go con un binario, `lugen`. Monolito modular: una etapa por paquet
   perfiles de canal), a medida que se construye.
 - `internal/stages/<etapa>/`: una por etapa del pipeline (ingest, filter, script, voice, render, publish).
   Una etapa no importa a otra: se comunican por la base y la cola.
-  `dummy` es una etapa de prueba: pasa un ítem de `ingested` a `filtered`. Todavía no hay un comando que cargue
-  ítems: para probarla a mano hay que insertar uno en `content_items` con SQL.
+  `dummy` es una etapa de prueba: pasa un ítem de `ingested` a `filtered`. Para probarla a mano sirve un ítem que
+  haya cargado `lugen ingest`.
 
 Las dependencias van hacia adentro: `cmd` usa la CLI, la CLI usa etapas y núcleo, las etapas usan el núcleo
 y el núcleo no importa a nadie de arriba. Lo controla `depguard` en `.golangci.yml`.
