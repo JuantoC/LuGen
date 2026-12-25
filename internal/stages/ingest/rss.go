@@ -71,7 +71,8 @@ func parseDate(text string) time.Time {
 }
 
 func hasAmbiguousZone(date string) bool {
-	fields := strings.Fields(date)
+	withoutComment, _, _ := strings.Cut(date, "(")
+	fields := strings.Fields(withoutComment)
 	zone := fields[len(fields)-1]
 	return unicode.IsLetter(rune(zone[0])) && !slices.Contains([]string{"GMT", "UT", "UTC"}, zone)
 }

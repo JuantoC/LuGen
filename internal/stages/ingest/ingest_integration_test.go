@@ -220,12 +220,15 @@ func TestCA5_ADateWithAZoneNameThatIsNotUTCIsUnreadable(t *testing.T) {
 	pool := emptyDatabase(t)
 	utc := strings.TrimSuffix(publishedAgo(day), "+0000")
 
-	mustIngest(t, pool, ingest.Result{New: 3, Ignored: 2}, rss(
+	mustIngest(t, pool, ingest.Result{New: 4, Ignored: 3}, rss(
 		validNote("gmt").dated(utc+"GMT"), validNote("ut").dated(utc+"UT"), validNote("offset").dated(utc+"-0500"),
 		validNote("est").dated(utc+"EST"), validNote("pdt").dated(utc+"PDT"),
+		validNote("commented-offset").dated(utc+"-0500 (Eastern Standard Time)"),
+		validNote("commented-est").dated(utc+"EST (EST)"),
 	))
 
-	assertOutcomes(t, pool, ingested(noteURL("gmt")), ingested(noteURL("ut")), ingested(noteURL("offset")))
+	assertOutcomes(t, pool, ingested(noteURL("gmt")), ingested(noteURL("ut")), ingested(noteURL("offset")),
+		ingested(noteURL("commented-offset")))
 }
 
 func TestCA6_AFutureNoteWaitsForItsDate(t *testing.T) {
