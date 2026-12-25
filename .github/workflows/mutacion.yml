@@ -53,11 +53,12 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.1
+      # Un mutante que hace infinito un bucle espera el tope entero. 90 s: el doble del paquete más lento.
       - name: mutantes
         run: |
           codigo=0
           gremlins unleash "./internal/${{ matrix.parte }}/..." --tags integration --cross-package \
-            --workers 1 --test-map-workers 1 \
+            --workers 1 --test-map-workers 1 --timeout-max 90s \
             ${DIFF:+"$DIFF"} > mutacion.txt 2>&1 || codigo=$?
           cat mutacion.txt
           {

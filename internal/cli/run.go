@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 
-	"github.com/JuantoC/LuGen/internal/core/db"
 	"github.com/JuantoC/LuGen/internal/stages/dummy"
 )
 
@@ -61,14 +60,11 @@ func (r *stageRun) execute(cmd *cobra.Command, args []string) error {
 }
 
 func runDummy(ctx context.Context, url string, itemID int64) (string, error) {
-	pool, err := db.Connect(ctx, url)
+	pool, err := openDatabase(ctx, url)
 	if err != nil {
-		return "", fmt.Errorf("run dummy: %w", err)
+		return "", err
 	}
-	defer pool.Close()
-	if err := db.Check(ctx, pool); err != nil {
-		return "", fmt.Errorf("run dummy: %w", err)
-	}
+	defer closeOrAbandon(pool)
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	return processInTransaction(ctx, pool, itemID)

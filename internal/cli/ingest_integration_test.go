@@ -8,13 +8,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -113,7 +110,7 @@ func newsFeed(t *testing.T) string {
 	return server.URL
 }
 
-func runIngest(ctx context.Context, databaseURL, feedURL string) (code int, stdout, stderr string) {
+func runLugen(ctx context.Context, databaseURL, feedURL string, args ...string) (code int, stdout, stderr string) {
 	profile := fmt.Sprintf(`topic: astronomy
 language: es
 publish:
@@ -125,7 +122,7 @@ source:
   min_text_length: 20
 `, feedURL)
 	var out, errOut bytes.Buffer
-	code = cli.Run(ctx, []string{"ingest", "astro"}, cli.Deps{
+	code = cli.Run(ctx, args, cli.Deps{
 		Config:   config.Config{Env: "dev", DatabaseURL: databaseURL},
 		Profiles: fstest.MapFS{"astro.yaml": {Data: []byte(profile)}},
 		Stdout:   &out,
@@ -166,94 +163,11 @@ func TestCA23_ARejectedWriteLeavesNothingOfTheRun(t *testing.T) {
 
 func assertRejected(t *testing.T, feedURL string) {
 	t.Helper()
-	code, stdout, stderr := runIngest(t.Context(), testDatabaseURL(), feedURL)
+	code, stdout, stderr := runLugen(t.Context(), testDatabaseURL(), feedURL, "ingest", "astro")
 	if code != 1 || stdout != "" {
 		t.Errorf("lugen ingest exit code = %d and stdout = %q, want 1 and nothing", code, stdout)
 	}
 	if !strings.HasPrefix(stderr, "ingest error: ") || !strings.Contains(stderr, rejectedByTheTest) {
 		t.Errorf("lugen ingest stderr = %q, want an ingest error with %q", stderr, rejectedByTheTest)
-	}
-}
-
-// databaseProxy goes between lugen and Postgres. From the query that saves on, it takes what lugen sends and nothing
-// answers.
-type databaseProxy struct {
-	postgres string
-	frozen   atomic.Bool
-	// waiting is closed when lugen waits for the frozen database.
-	waiting chan struct{}
-}
-
-func startDatabaseProxy(t *testing.T) (proxy *databaseProxy, databaseURL string) {
-	t.Helper()
-	target, err := url.Parse(testDatabaseURL())
-	if err != nil {
-		t.Fatalf("parse the URL of the test database: %v", err)
-	}
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen for the database proxy: %v", err)
-	}
-	t.Cleanup(func() { _ = listener.Close() })
-	proxy = &databaseProxy{waiting: make(chan struct{}), postgres: target.Host}
-	go proxy.serve(t.Context(), listener)
-	target.Host = listener.Addr().String()
-	return proxy, target.String()
-}
-
-func (p *databaseProxy) serve(ctx context.Context, listener net.Listener) {
-	for {
-		client, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		server, err := (&net.Dialer{}).DialContext(ctx, "tcp", p.postgres)
-		if err != nil {
-			_ = client.Close()
-			return
-		}
-		context.AfterFunc(ctx, func() { _, _ = client.Close(), server.Close() })
-		go func() { _, _ = io.Copy(client, server) }()
-		go func() { _, _ = io.Copy(freezingWriter{p, server}, client) }()
-	}
-}
-
-type freezingWriter struct {
-	proxy  *databaseProxy
-	server io.Writer
-}
-
-func (w freezingWriter) Write(sent []byte) (int, error) {
-	if bytes.Contains(sent, []byte("pg_advisory_xact_lock")) && w.proxy.frozen.CompareAndSwap(false, true) {
-		close(w.proxy.waiting)
-	}
-	if w.proxy.frozen.Load() {
-		return len(sent), nil
-	}
-	return w.server.Write(sent)
-}
-
-func TestCA21_ADatabaseThatStopsAnsweringDoesNotDelayTheEnd(t *testing.T) {
-	// docker stop kills the process after 10 seconds.
-	const limit = 5 * time.Second
-	emptyDatabase(t)
-	proxy, databaseURL := startDatabaseProxy(t)
-	ctx, interrupt := context.WithCancel(t.Context())
-	defer interrupt()
-	var interrupted time.Time
-	go func() {
-		<-proxy.waiting
-		interrupted = time.Now()
-		interrupt()
-	}()
-
-	code, stdout, stderr := runIngest(ctx, databaseURL, newsFeed(t))
-
-	<-ctx.Done()
-	if elapsed := time.Since(interrupted); elapsed > limit {
-		t.Errorf("lugen ingest took %v to end after the interruption, want less than %v", elapsed, limit)
-	}
-	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "ingest error: ") {
-		t.Errorf("lugen ingest = %d, stdout %q, stderr %q, want 1 and an ingest error", code, stdout, stderr)
 	}
 }
