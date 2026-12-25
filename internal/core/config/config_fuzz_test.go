@@ -52,5 +52,9 @@ func pgxAddress(raw string) (address string, accepted bool) {
 // start with 0: lugen shows them as written and pgx as a number.
 func namesOneTarget(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && u.Hostname() != "" && !strings.HasPrefix(u.Port(), "0") && !strings.ContainsAny(raw, "?#,")
+	if err != nil || u.Hostname() == "" || strings.HasPrefix(u.Port(), "0") {
+		return false
+	}
+	// pgx splits the list of hosts after decoding it, so %2C separates them too.
+	return !strings.ContainsAny(raw, "?#") && !strings.Contains(u.Host, ",")
 }
