@@ -1,0 +1,41 @@
+# CA1: when the parameters of the URL are not valid, the error says what to check and shows no part of the password,
+# which an unescaped & cuts in two: pgx masks only the first half.
+env LUGEN_DATABASE_URL='postgresql://127.0.0.1:1/lugen?user=lugen&password=first&second'
+exitcode 1 lugen config
+stdout '\Aenv: dev\ndatabase: 127\.0\.0\.1:1/lugen\ndatabase status: error: [^\n]*percent-encoded[^\n]*\n\z'
+! stdout second
+! stderr second
+exitcode 1 lugen migrate
+stderr '\Amigrate error: [^\n]*percent-encoded[^\n]*\n\z'
+! stderr second
+exitcode 1 lugen run dummy --item 1
+stderr '\Arun error: [^\n]*percent-encoded[^\n]*\n\z'
+! stderr second
+exitcode 1 lugen drain dummy
+stderr '\Adrain error: [^\n]*percent-encoded[^\n]*\n\z'
+! stderr second
+
+# With an = in the second half, pgx takes it for a session parameter, and the server would name it in its error.
+env LUGEN_DATABASE_URL='postgresql://127.0.0.1:1/lugen?user=lugen&password=first&second=third'
+exitcode 1 lugen migrate
+stderr '\Amigrate error: [^\n]*percent-encoded[^\n]*\n\z'
+! stderr 'second|third'
+
+# The error also names the other causes: the port, the value of a parameter and the PG* variables.
+env LUGEN_DATABASE_URL='postgresql://127.0.0.1:99999/lugen'
+exitcode 1 lugen migrate
+stderr '\Amigrate error: [^\n]*check the port[^\n]*\n\z'
+env LUGEN_DATABASE_URL='postgresql://127.0.0.1:1/lugen?pool_max_conns=abc'
+exitcode 1 lugen migrate
+stderr '\Amigrate error: [^\n]*parameters after the \?[^\n]*\n\z'
+env PGSSLMODE=invalid
+env LUGEN_DATABASE_URL='postgresql://127.0.0.1:1/lugen'
+exitcode 1 lugen migrate
+stderr '\Amigrate error: [^\n]*PG\* environment variables[^\n]*\n\z'
+
+# The known parameters, from the URL or from the PG* variables, reach the server.
+env PGSSLMODE=
+env PGTZ=UTC
+env LUGEN_DATABASE_URL=$TEST_DB_SINGLE_CONN_URL&application_name=lugen&statement_timeout=5000
+exitcode 0 lugen config
+stdout '\ndatabase status: ok\n\z'
