@@ -1,0 +1,65 @@
+name: contratos
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: contratos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  contratos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: lugen
+          POSTGRES_PASSWORD: lugen
+          POSTGRES_DB: lugen
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lugen -d lugen"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      LUGEN_DATABASE_URL: postgresql://lugen:lugen@localhost:5432/lugen
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: las migraciones publicadas no cambian
+        run: |
+          cambiadas=$(git diff --name-only --no-renames --diff-filter=a origin/main...HEAD -- internal/core/db/migrations)
+          if [ -n "$cambiadas" ]; then
+            echo "::error::una migración que ya está en main no se edita ni se borra: agregá otra"
+            echo "$cambiadas"
+            exit 1
+          fi
+      - name: compila la versión de main y la del PR
+        run: |
+          git worktree add "$RUNNER_TEMP/main" origin/main
+          go -C "$RUNNER_TEMP/main" build -o "$RUNNER_TEMP/lugen-main" ./cmd/lugen
+          go build -o "$RUNNER_TEMP/lugen-pr" ./cmd/lugen
+      - name: la versión del PR sigue con la base y la cola que dejó main
+        run: |
+          sql() { psql "$LUGEN_DATABASE_URL" -v ON_ERROR_STOP=1 -qtA -c "$1"; }
+          "$RUNNER_TEMP/lugen-main" migrate
+          sql "INSERT INTO content_items (status) VALUES ('ingested')"
+          sql "INSERT INTO river_job (kind, queue, max_attempts, args)
+               SELECT 'dummy', 'dummy', 3, jsonb_build_object('item_id', id) FROM content_items"
+          "$RUNNER_TEMP/lugen-pr" migrate
+          "$RUNNER_TEMP/lugen-pr" drain dummy
+          estado=$(sql "SELECT status FROM content_items")
+          echo "estado del ítem: $estado"
+          [ "$estado" = filtered ]

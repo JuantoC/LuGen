@@ -22,6 +22,7 @@ jobs:
         with:
           version: v2.16.0
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 
   tests:
     runs-on: ubuntu-latest

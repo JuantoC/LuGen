@@ -1,0 +1,81 @@
+name: mutacion
+
+# Informe, no compuerta: un mutante vivo señala una línea que ningún test vigila. En un PR mide solo lo que
+# cambió; los lunes, todo. La CLI queda afuera: la cubren los e2e, que gremlins no ve.
+on:
+  pull_request:
+    paths:
+      - "internal/**.go"
+      - .github/workflows/mutacion.yml
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: mutacion-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mutacion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [core, stages]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: lugen
+          POSTGRES_PASSWORD: lugen
+          POSTGRES_DB: lugen_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lugen -d lugen_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      LUGEN_TEST_DATABASE_URL: postgresql://lugen:lugen@localhost:5432/lugen_test
+      # Los paquetes comparten la base: de a uno.
+      GOFLAGS: -p=1
+      DIFF: ${{ github.event_name == 'pull_request' && '--diff=origin/main' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.1
+      - name: mutantes
+        run: |
+          codigo=0
+          gremlins unleash "./internal/${{ matrix.parte }}/..." --tags integration --cross-package \
+            --workers 1 --test-map-workers 1 \
+            ${DIFF:+"$DIFF"} > mutacion.txt 2>&1 || codigo=$?
+          cat mutacion.txt
+          {
+            echo "### Mutación: ${{ matrix.parte }}"
+            echo '```'
+            grep -E '^ *(LIVED|NOT COVERED|TIMED OUT) |^(Killed|Timed out|Test efficacy|Mutator coverage|No results)' mutacion.txt || tail -5 mutacion.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # 20: el PR cambió Go, pero nada de esta parte.
+          [ "$codigo" -eq 0 ] || [ "$codigo" -eq 20 ]
+
+  fuzzing:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./internal/core/config -run='^$' -fuzz=FuzzDatabaseAddressMatchesPgx -fuzztime=5m
