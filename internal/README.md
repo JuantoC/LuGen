@@ -15,7 +15,7 @@ cómo se prueba, en [`e2e/README.md`](../e2e/README.md).
 docker compose up -d db           # levanta Postgres
 go run ./cmd/lugen --help         # ejecuta la CLI
 go run ./cmd/lugen config         # muestra la configuración en uso y si la base responde
-go run ./cmd/lugen migrate        # aplica las migraciones pendientes (content_items y la cola de River)
+go run ./cmd/lugen migrate        # aplica las migraciones pendientes (content_items, articles y la cola de River)
 go run ./cmd/lugen profiles       # lista los perfiles de canal embebidos (no necesita base)
 go run ./cmd/lugen run dummy --item 1  # corre una sola etapa sobre un ítem ya cargado (necesita la base migrada)
 go run ./cmd/lugen drain dummy    # procesa los trabajos pendientes de la etapa y termina (necesita la base migrada)
@@ -59,6 +59,17 @@ del perfil es el del archivo sin `.yaml`. Campos:
 | `language` | `es` o `en` | sí |
 | `publish.network` | `youtube` | sí |
 | `publish.mode` | `private`, `unlisted` o `public` | no (default `private`) |
+| `source` | la fuente de noticias del canal, con los campos de abajo | no |
+
+La fuente entera es opcional: sin `source`, el perfil es válido y no tiene fuente. Si está, estos son sus campos:
+
+| Campo | Valores | Obligatorio si hay fuente |
+|---|---|---|
+| `source.name` | texto no vacío: el nombre de la fuente | sí |
+| `source.feed_url` | URL `http` o `https` con host: el feed | sí |
+| `source.credit` | texto no vacío: el crédito que pide la fuente | sí |
+| `source.excluded_title_prefixes` | lista de prefijos de título a excluir, ninguno vacío; entre comillas si llevan `:` o `#` (`"APOD:"`) | no (default: ninguno) |
+| `source.min_text_length` | entero desde 1: el largo mínimo del texto, en caracteres | sí |
 
 Una clave desconocida o repetida invalida el archivo. `lugen profiles` lista una línea
 `<nombre>: <idioma>: <tema>` por perfil, ordenadas por nombre; si algún perfil es inválido no lista ninguno,

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -17,6 +18,8 @@ import (
 const (
 	profileExt  = ".yaml"
 	defaultMode = "private"
+
+	lowestMinTextLength = 1
 )
 
 //go:embed channels/*.yaml
@@ -27,11 +30,43 @@ type Profile struct {
 	Topic    string  `yaml:"topic"`
 	Language string  `yaml:"language"`
 	Publish  Publish `yaml:"publish"`
+	Source   *Source `yaml:"source"`
 }
 
 type Publish struct {
 	Network string `yaml:"network"`
 	Mode    string `yaml:"mode"`
+}
+
+type Source struct {
+	Name                  string   `yaml:"name"`
+	FeedURL               string   `yaml:"feed_url"`
+	Credit                string   `yaml:"credit"`
+	ExcludedTitlePrefixes []string `yaml:"excluded_title_prefixes"`
+	MinTextLength         int      `yaml:"min_text_length"`
+}
+
+// UnmarshalYAML covers what the decoder accepts silently: nulls dropped from a []string and 1.000 read as the integer 1.
+func (s *Source) UnmarshalYAML(unmarshal func(any) error) error {
+	type plainSource Source
+	if err := unmarshal((*plainSource)(s)); err != nil {
+		return err
+	}
+	var written struct {
+		Prefixes      []*string      `yaml:"excluded_title_prefixes"`
+		MinTextLength any            `yaml:"min_text_length"`
+		OtherKeys     map[string]any `yaml:",inline"`
+	}
+	if err := unmarshal(&written); err != nil {
+		return err
+	}
+	if _, isDecimal := written.MinTextLength.(float64); isDecimal {
+		return errors.New("source.min_text_length must be an integer without a decimal point or exponent")
+	}
+	if slices.Contains(written.Prefixes, nil) {
+		s.ExcludedTitlePrefixes = append(s.ExcludedTitlePrefixes, "")
+	}
+	return nil
 }
 
 // Channels panics if the embedded directory is missing: that is a build mistake, not a runtime condition.
@@ -102,13 +137,14 @@ type fieldProblem struct {
 }
 
 func (p Profile) validate() error {
-	var errs []error
-	for _, f := range []fieldProblem{
-		{"topic", topicProblem(p.Topic)},
+	problems := []fieldProblem{
+		{"topic", requiredProblem(p.Topic)},
 		{"language", choiceProblem(p.Language, "must be es or en", "es", "en")},
 		{"publish.network", choiceProblem(p.Publish.Network, "must be youtube", "youtube")},
 		{"publish.mode", choiceProblem(p.Publish.Mode, "must be private, unlisted or public", "private", "unlisted", "public")},
-	} {
+	}
+	var errs []error
+	for _, f := range append(problems, p.Source.problems()...) {
 		if f.problem != "" {
 			errs = append(errs, fmt.Errorf("%s: %s: %s", p.Name, f.field, f.problem))
 		}
@@ -116,9 +152,51 @@ func (p Profile) validate() error {
 	return errors.Join(errs...)
 }
 
-func topicProblem(topic string) string {
-	if strings.TrimSpace(topic) == "" {
+func (s *Source) problems() []fieldProblem {
+	if s == nil {
+		return nil
+	}
+	return []fieldProblem{
+		{"source.name", requiredProblem(s.Name)},
+		{"source.feed_url", feedURLProblem(s.FeedURL)},
+		{"source.credit", requiredProblem(s.Credit)},
+		{"source.excluded_title_prefixes", prefixesProblem(s.ExcludedTitlePrefixes)},
+		{"source.min_text_length", minTextLengthProblem(s.MinTextLength)},
+	}
+}
+
+func requiredProblem(value string) string {
+	if isBlank(value) {
 		return "required"
+	}
+	return ""
+}
+
+func isBlank(value string) bool {
+	return strings.TrimSpace(value) == ""
+}
+
+func feedURLProblem(feedURL string) string {
+	if isBlank(feedURL) {
+		return "required"
+	}
+	parsed, err := url.Parse(feedURL)
+	if err != nil || parsed.Hostname() == "" || !slices.Contains([]string{"http", "https"}, parsed.Scheme) {
+		return "must be an http or https URL with a host"
+	}
+	return ""
+}
+
+func prefixesProblem(prefixes []string) string {
+	if slices.ContainsFunc(prefixes, isBlank) {
+		return "must not contain blank prefixes"
+	}
+	return ""
+}
+
+func minTextLengthProblem(length int) string {
+	if length < lowestMinTextLength {
+		return fmt.Sprintf("must be at least %d, got %d", lowestMinTextLength, length)
 	}
 	return ""
 }

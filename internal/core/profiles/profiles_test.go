@@ -82,9 +82,16 @@ func TestCA3_EmbeddedChannelsLoadTheFourInitialProfiles(t *testing.T) {
 		t.Fatalf("Load(Channels()) error = %v, want nil", err)
 	}
 	publish := profiles.Publish{Network: "youtube", Mode: "private"}
+	nasa := &profiles.Source{
+		Name:                  "NASA",
+		FeedURL:               "https://www.nasa.gov/news-release/feed/",
+		Credit:                "NASA",
+		ExcludedTitlePrefixes: []string{"APOD:"},
+		MinTextLength:         1200,
+	}
 	want := []profiles.Profile{
 		{Name: "astro-en", Language: "en", Topic: "astronomy", Publish: publish},
-		{Name: "astro-es", Language: "es", Topic: "astronomía", Publish: publish},
+		{Name: "astro-es", Language: "es", Topic: "astronomía", Publish: publish, Source: nasa},
 		{Name: "fitness-en", Language: "en", Topic: "exercise and strength training science", Publish: publish},
 		{Name: "fitness-es", Language: "es", Topic: "ciencia del ejercicio y la musculación", Publish: publish},
 	}

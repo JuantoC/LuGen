@@ -94,6 +94,7 @@ func TestScripts(t *testing.T) {
 			"exitcode":        cmdExitCode,
 			"resetdb":         holdingDatabase(&dbMu, cmdResetDB),
 			"pendingdb":       holdingDatabase(&dbMu, cmdPendingDB),
+			"migrateto":       holdingDatabase(&dbMu, cmdMigrateTo),
 			"dbtable":         holdingDatabase(&dbMu, cmdDBTable),
 			"seeditem":        holdingDatabase(&dbMu, cmdSeedItem),
 			"itemstatus":      holdingDatabase(&dbMu, cmdItemStatus),
@@ -254,6 +255,23 @@ func cmdPendingDB(ts *testscript.TestScript, neg bool, args []string) {
 	_, upErr := migrator.Up(ctx)
 	_, downErr := migrator.DownTo(ctx, 0)
 	ts.Check(errors.Join(upErr, downErr, migrator.Close()))
+}
+
+// cmdMigrateTo applies the goose migrations up to a version and leaves the later ones pending: migrateto <version>.
+func cmdMigrateTo(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 1 {
+		ts.Fatalf("usage: migrateto <version>, after resetdb")
+	}
+	version, err := strconv.ParseInt(args[0], 10, 64)
+	ts.Check(err)
+	ctx := context.Background()
+	pool, err := db.Connect(ctx, testDatabaseURL())
+	ts.Check(err)
+	defer pool.Close()
+	migrator, err := db.NewMigrator(pool)
+	ts.Check(err)
+	_, upErr := migrator.UpTo(ctx, version)
+	ts.Check(errors.Join(upErr, migrator.Close()))
 }
 
 // cmdDBTable asserts that a table exists in the test database, or with ! that it does not: [!] dbtable <name>.
