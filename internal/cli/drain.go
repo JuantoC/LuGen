@@ -98,8 +98,9 @@ func reportDrain(cmd *cobra.Command, stage string, result queue.Result, err erro
 	return err
 }
 
-// closeOrAbandon does not wait for a query that River never cancels, such as a fetch behind a lock on river_job:
-// the process is about to end, and its connections with it.
+// closeOrAbandon does not wait for a query that River never cancels, such as a fetch behind a lock on river_job, nor
+// the 15 seconds that pgx gives a database that stopped answering: the process is about to end, and its connections
+// with it.
 func closeOrAbandon(pool *pgxpool.Pool) {
 	closed := make(chan struct{})
 	go func() {

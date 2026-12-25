@@ -216,6 +216,18 @@ func TestCA5_OnlyTheLast7DaysAreStored(t *testing.T) {
 	assertOutcomes(t, pool, ingested(noteURL("exactly-7-days")), ingested(noteURL("now")))
 }
 
+func TestCA5_ADateWithAZoneNameThatIsNotUTCIsUnreadable(t *testing.T) {
+	pool := emptyDatabase(t)
+	utc := strings.TrimSuffix(publishedAgo(day), "+0000")
+
+	mustIngest(t, pool, ingest.Result{New: 3, Ignored: 2}, rss(
+		validNote("gmt").dated(utc+"GMT"), validNote("ut").dated(utc+"UT"), validNote("offset").dated(utc+"-0500"),
+		validNote("est").dated(utc+"EST"), validNote("pdt").dated(utc+"PDT"),
+	))
+
+	assertOutcomes(t, pool, ingested(noteURL("gmt")), ingested(noteURL("ut")), ingested(noteURL("offset")))
+}
+
 func TestCA6_AFutureNoteWaitsForItsDate(t *testing.T) {
 	pool := emptyDatabase(t)
 	feed := pages(

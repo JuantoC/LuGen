@@ -3,8 +3,10 @@ package ingest
 import (
 	"encoding/xml"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -59,10 +61,17 @@ func (i rssItem) text(namespace, name string) string {
 	return ""
 }
 
+// parseDate rejects the zone names that Go would read as UTC, or as the zone of the machine, without an error.
 func parseDate(text string) time.Time {
 	date, err := mail.ParseDate(strings.TrimSpace(text))
-	if err != nil {
+	if err != nil || hasAmbiguousZone(text) {
 		return time.Time{}
 	}
 	return date
+}
+
+func hasAmbiguousZone(date string) bool {
+	fields := strings.Fields(date)
+	zone := fields[len(fields)-1]
+	return unicode.IsLetter(rune(zone[0])) && !slices.Contains([]string{"GMT", "UT", "UTC"}, zone)
 }

@@ -72,7 +72,7 @@ func ingestProfile(ctx context.Context, databaseURL string, loaded []profiles.Pr
 	if err != nil {
 		return ingestion{}, err
 	}
-	defer pool.Close()
+	defer closeOrAbandon(pool)
 	ctx, cancel := context.WithTimeout(ctx, ingestTimeout)
 	defer cancel()
 	reading, err := ingest.Read(ctx, &http.Client{}, *profile.Source, time.Now())

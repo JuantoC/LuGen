@@ -173,7 +173,7 @@ func assertStoredURL(t *testing.T, pool *pgxpool.Pool, want string) {
 
 func transientFailures() map[string]answer {
 	return map[string]answer{
-		"a server error":         status(http.StatusServiceUnavailable),
+		"a server error":         status(http.StatusInternalServerError),
 		"a closed connection":    dropped,
 		"a response cut in half": cutShort(rss(validNote("cut"))),
 	}

@@ -41,7 +41,7 @@ func htmlCases() []htmlCase {
 		{"entities", "<p>Q&amp;A: 3 &lt; 5 &#8212; caf&eacute;</p>", "Q&A: 3 < 5 — café"},
 		{
 			"script and style",
-			`<p>Before</p><script>var hidden = "<p>no</p>";</script><style>p { color: red }</style><p>After</p>`,
+			`<p>Before</p><script>var hidden = "<p>no</p></nav></nav>no";</script><style>p { color: red }</style><p>After</p>`,
 			"Before\n\nAfter",
 		},
 		{
@@ -245,5 +245,13 @@ func TestCA20_CancelingEndsTheRunWithoutAnotherRequest(t *testing.T) {
 				assertTimeline(t, got, timeline{Requests: []time.Duration{0}, End: moment})
 			})
 		})
+	}
+}
+
+func TestCA8_ANoteWithoutATitleDoesNotHideTheOthers(t *testing.T) {
+	feed := &fakeSource{respond: pages(rss(validNote("good"), validNote("untitled").titled("")))}
+
+	if _, err := feed.read(t, testSource(), runTime()); err != nil {
+		t.Errorf("Read() error = %v, want nil", err)
 	}
 }
