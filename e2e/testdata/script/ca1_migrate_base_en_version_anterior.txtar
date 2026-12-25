@@ -1,0 +1,17 @@
+# CA1: on a database at schema version 1 that already has an item, lugen migrate applies what is pending and
+# lugen run dummy still filters that item.
+resetdb
+migrateto 1
+seeditem ingested ITEM
+! dbtable articles
+
+exitcode 0 lugen migrate
+stdout '\Amigrations: ok\n\z'
+! stderr .
+dbtable articles
+itemstatus $ITEM ingested
+
+exitcode 0 lugen run dummy --item $ITEM
+stdout '\Arun: dummy: item '$ITEM': filtered\n\z'
+! stderr .
+itemstatus $ITEM filtered

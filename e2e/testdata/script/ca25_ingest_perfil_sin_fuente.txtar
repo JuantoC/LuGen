@@ -1,0 +1,21 @@
+# CA25: an unknown profile, or one without a source, gives one exact line and exit 1, also with the database down.
+env LUGEN_DATABASE_URL=postgresql://lugen:lugen@127.0.0.1:1/lugen
+
+exitcode 1 lugen ingest astro
+! stdout .
+cmp stderr unknown.txt
+
+exitcode 1 lugentest ingest quiet
+! stdout .
+cmp stderr no-source.txt
+
+-- profiles/quiet.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+
+-- unknown.txt --
+ingest error: unknown profile "astro"
+-- no-source.txt --
+ingest error: profile "quiet" has no source

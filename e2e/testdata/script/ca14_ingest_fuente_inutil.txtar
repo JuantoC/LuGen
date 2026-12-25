@@ -1,0 +1,42 @@
+# CA14: a source that is down, answers an error status, answers something else or has no notes ends lugen ingest with
+# one line that tells the causes apart, and nothing stored.
+resetdb
+exitcode 0 lugen migrate
+servefeed FEED_URL
+feedprofile astro $FEED_URL
+feedprofile down http://127.0.0.1:1/feed/
+
+exitcode 1 lugentest ingest down
+! stdout .
+# [ ] keeps the pattern itself from reading as an unreachable test database to .claude/bin/rojo.py.
+stderr '\Aingest error: [^\n]*connection[ ]refused[^\n]*\n\z'
+
+feedstatus 403
+exitcode 1 lugentest ingest astro
+! stdout .
+stderr '\Aingest error: [^\n]*403[^\n]*\n\z'
+feedstatus 200
+
+exitcode 1 lugentest ingest astro
+! stdout .
+stderr '\Aingest error: [^\n]*not a complete RSS feed[^\n]*\n\z'
+
+cp empty.xml feed/page1.xml
+exitcode 1 lugentest ingest astro
+! stdout .
+stderr '\Aingest error: [^\n]*feed has no articles[^\n]*\n\z'
+
+emptytable content_items
+emptytable articles
+
+-- feed/page1.xml --
+<!DOCTYPE html>
+<html><head><title>Maintenance</title></head><body><p>Back soon</p></body></html>
+
+-- empty.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+</channel>
+</rss>

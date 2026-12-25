@@ -3,3 +3,10 @@ language: es
 publish:
   network: youtube
   mode: private
+source:
+  name: NASA
+  feed_url: https://www.nasa.gov/news-release/feed/
+  credit: NASA
+  excluded_title_prefixes:
+    - "APOD:"
+  min_text_length: 1200

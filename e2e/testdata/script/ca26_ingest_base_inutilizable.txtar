@@ -1,0 +1,69 @@
+# CA26: with a database that is down, mute or rejects the password, lugen ingest ends with one line with the cause,
+# without the password, and asks nothing of the source.
+servefeed FEED_URL
+feedprofile astro $FEED_URL
+
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+exitcode 1 lugentest ingest astro
+! stdout .
+# [ ] keeps the pattern itself from reading as an unreachable test database to .claude/bin/rojo.py.
+stderr '\Aingest error: [^\n]*connection[ ]refused[^\n]*\n\z'
+! stderr s3cr3t0
+
+env LUGEN_DATABASE_URL=$TEST_DB_WRONG_PASSWORD_URL
+exitcode 1 lugentest ingest astro
+! stdout .
+stderr '\Aingest error: [^\n]*password authentication failed[^\n]*\n\z'
+! stderr contrasena-incorrecta
+! stderr $TEST_DB_USERINFO
+
+muteport MUTE_PORT
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:${MUTE_PORT}/lugen
+! exec lugentest ingest astro &
+killafter 10s
+waitdial MUTE_PORT
+wait
+exited 1
+! stdout .
+stderr '\Aingest error: [^\n]+\n\z'
+! stderr s3cr3t0
+
+feedrequests 0
+
+-- feed/page1.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>Webb looks at a star</title>
+<link>https://news.test/webb/?utm_source=rss</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>The telescope looked at a star.</p><p>It was bright.</p>]]></content:encoded>
+</item>
+<item>
+<title>APOD: a nebula</title>
+<link>https://news.test/apod/</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>A picture that is long enough.</p>]]></content:encoded>
+</item>
+<item>
+<title>A crew returns to the Moon</title>
+<link>https://news.test/moon/</link>
+<pubDate>{{daysAgo 6}}</pubDate>
+<content:encoded><![CDATA[<p>Four astronauts &amp; one capsule.</p>]]></content:encoded>
+</item>
+<item>
+<title>Media advisory</title>
+<link>https://news.test/short/</link>
+<pubDate>{{daysAgo 2}}</pubDate>
+<content:encoded><![CDATA[<p>Call us.</p>]]></content:encoded>
+</item>
+<item>
+<title>An old launch</title>
+<link>https://news.test/old/</link>
+<pubDate>{{daysAgo 8}}</pubDate>
+<content:encoded><![CDATA[<p>This launch was long ago.</p>]]></content:encoded>
+</item>
+</channel>
+</rss>
