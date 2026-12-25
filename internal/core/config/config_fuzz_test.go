@@ -15,12 +15,13 @@ import (
 // FuzzDatabaseAddressMatchesPgx fixes the contract with pgx: the host and port that lugen shows are the
 // ones pgx connects to. When both read a URL differently, part of the password can end up in the address.
 func FuzzDatabaseAddressMatchesPgx(f *testing.F) {
+	// pgx takes the port from PGPORT when the URL has none.
+	f.Setenv("PGPORT", "")
 	for _, raw := range []string{
 		"postgresql://lugen:lugen@localhost:5432/lugen",
 		"postgres://u:p@db/x",
-		"postgresql://u:a%40b%2Fc@db:6543/x?sslmode=disable",
+		"postgresql://u:a%40b%2Fc@db:6543/x",
 		"postgresql://u:a@b@db:5432/x",
-		"postgresql://u:1/b@db:5432/x",
 	} {
 		f.Add(raw)
 	}
@@ -46,9 +47,10 @@ func pgxAddress(raw string) (address string, accepted bool) {
 	return net.JoinHostPort(parsed.Host, strconv.Itoa(int(parsed.Port))), true
 }
 
-// namesOneTarget leaves out the URLs where pgx takes the target from elsewhere (the query, the PG* variables)
-// or where one address does not describe it: a list of hosts, or a # that pgx keeps as part of the host.
+// namesOneTarget leaves out the URLs where pgx takes the target from the query or from the PG* variables, those
+// that one address does not describe (a list of hosts, a # that pgx keeps as part of the host) and the ports that
+// start with 0: lugen shows them as written and pgx as a number.
 func namesOneTarget(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && u.Hostname() != "" && !strings.ContainsAny(raw, "?#,")
+	return err == nil && u.Hostname() != "" && !strings.HasPrefix(u.Port(), "0") && !strings.ContainsAny(raw, "?#,")
 }

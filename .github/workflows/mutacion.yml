@@ -58,7 +58,7 @@ jobs:
           codigo=0
           gremlins unleash "./internal/${{ matrix.parte }}/..." --tags integration --cross-package \
             --workers 1 --test-map-workers 1 \
-            $DIFF > mutacion.txt 2>&1 || codigo=$?
+            ${DIFF:+"$DIFF"} > mutacion.txt 2>&1 || codigo=$?
           cat mutacion.txt
           {
             echo "### Mutación: ${{ matrix.parte }}"
