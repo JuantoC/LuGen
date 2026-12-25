@@ -40,6 +40,10 @@ ausente toma su default, pensado para desarrollo local con el Postgres de Compos
 | `LUGEN_ENV` | `dev` o `prod` | `dev` |
 | `LUGEN_DATABASE_URL` | URL `postgres://` o `postgresql://` | `postgresql://lugen:lugen@localhost:5432/lugen` |
 
+Después del `?`, la URL admite los parámetros de conexión de pgx, los `pool_*` y estos de sesión:
+`application_name`, `client_encoding`, `lock_timeout`, `options`, `search_path`, `statement_timeout` y
+`timezone`. Cualquier otro se rechaza: puede ser un pedazo de una contraseña con un `&` sin escapar.
+
 `lugen config` muestra la configuración en uso (la dirección de la base, sin usuario ni contraseña) y si la
 base responde; termina con exit 1 si una variable es inválida o la base no responde. `.env.example` lista las
 variables por si querés exportarlas desde tu shell o pasarlas a Compose.
