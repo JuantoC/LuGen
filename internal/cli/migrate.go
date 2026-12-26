@@ -39,14 +39,11 @@ func (d Deps) runMigrate(cmd *cobra.Command, _ []string) error {
 
 // migrateDatabase logs from warn up: River reports every migration at info, and a successful run keeps stderr empty.
 func migrateDatabase(ctx context.Context, url string, stderr io.Writer) error {
-	pool, err := db.Connect(ctx, url)
+	pool, err := openDatabase(ctx, url)
 	if err != nil {
-		return fmt.Errorf("migrate database: %w", err)
+		return err
 	}
-	defer pool.Close()
-	if err := db.Check(ctx, pool); err != nil {
-		return fmt.Errorf("migrate database: %w", err)
-	}
+	defer closeOrAbandon(pool)
 	ctx, cancel := context.WithTimeout(ctx, migrateTimeout)
 	defer cancel()
 	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))

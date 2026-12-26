@@ -153,8 +153,13 @@ type timeline struct {
 	End      time.Duration
 }
 
+// readLimit ends, in the time of synctest, a run that never stops retrying.
+const readLimit = 10 * time.Minute
+
 // timedRead has to run inside a synctest bubble.
 func timedRead(ctx context.Context, transport roundTripper) (timeline, error) {
+	ctx, cancel := context.WithTimeout(ctx, readLimit)
+	defer cancel()
 	var got timeline
 	begin := time.Now()
 	client := &http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) {
