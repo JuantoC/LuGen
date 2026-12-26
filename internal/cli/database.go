@@ -19,15 +19,15 @@ func openDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
 	if err := db.Check(ctx, pool); err != nil {
-		pool.Close()
+		closeOrAbandon(pool)
 		return nil, fmt.Errorf("open database: %w", err)
 	}
 	return pool, nil
 }
 
 // closeOrAbandon does not wait for a query that River never cancels, such as a fetch behind a lock on river_job, nor
-// the 15 seconds that pgx gives a database that stopped answering: the process is about to end, and its connections
-// with it.
+// the 15 seconds that pgx gives a database that stopped answering, nor the minute it gives the connections of
+// pool_min_conns: the process is about to end, and its connections with it.
 func closeOrAbandon(pool *pgxpool.Pool) {
 	closed := make(chan struct{})
 	go func() {

@@ -59,7 +59,7 @@ func checkDatabase(ctx context.Context, url string) error {
 	if err != nil {
 		return fmt.Errorf("check database: %w", err)
 	}
-	defer pool.Close()
+	defer closeOrAbandon(pool)
 	if err := db.Check(ctx, pool); err != nil {
 		return fmt.Errorf("check database: %w", err)
 	}
