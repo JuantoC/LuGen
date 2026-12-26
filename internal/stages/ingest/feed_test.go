@@ -201,7 +201,9 @@ func (s *fakeSource) read(t *testing.T, source profiles.Source, now time.Time) (
 	var reading ingest.Reading
 	var err error
 	synctest.Test(t, func(t *testing.T) {
-		reading, err = ingest.Read(t.Context(), s.start(t), source, now)
+		ctx, cancel := context.WithTimeout(t.Context(), readLimit)
+		defer cancel()
+		reading, err = ingest.Read(ctx, s.start(t), source, now)
 	})
 	return reading, err
 }
