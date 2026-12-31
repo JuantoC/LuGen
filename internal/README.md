@@ -15,9 +15,10 @@ cómo se prueba, en [`e2e/README.md`](../e2e/README.md).
 docker compose up -d db           # levanta Postgres
 go run ./cmd/lugen --help         # ejecuta la CLI
 go run ./cmd/lugen config         # muestra la configuración en uso y si la base responde
-go run ./cmd/lugen migrate        # aplica las migraciones pendientes (content_items, articles y la cola de River)
+go run ./cmd/lugen migrate        # aplica las migraciones pendientes (content_items, articles, filter_results y la cola de River)
 go run ./cmd/lugen profiles       # lista los perfiles de canal embebidos (no necesita base)
 go run ./cmd/lugen ingest astro-es  # trae las notas nuevas de la fuente del perfil (necesita la base migrada)
+go run ./cmd/lugen run filter --item 1  # juzga con Claude una nota ya cargada (necesita la base migrada y `claude` con sesión)
 go run ./cmd/lugen run dummy --item 1  # corre una sola etapa sobre un ítem ya cargado (necesita la base migrada)
 go run ./cmd/lugen drain dummy    # procesa los trabajos pendientes de la etapa y termina (necesita la base migrada)
 go build -o lugen ./cmd/lugen     # o compila el binario
@@ -34,6 +35,16 @@ configuración o un perfil es inválido, si el perfil no existe o no tiene fuent
 migrar, si la fuente falla (caída después de 3 intentos, un estado de error, algo que no es RSS, un feed vacío o una
 página de más de 10 MB), si ninguna nota no excluida de los 7 días llega al largo mínimo, o con una señal o más de 5
 minutos.
+
+`lugen run filter --item <id>` le pide a Claude que juzgue una nota `ingested` y la deja en `filtered`, o en `rejected`
+con su motivo: `repeated story` si cuenta lo mismo que otra del mismo perfil aceptada en los últimos 14 días, o
+`score too low` si el puntaje no llega al mínimo del perfil. Guarda el juicio en `filter_results`. Necesita
+[`claude`](https://code.claude.com/docs/en/overview) instalado y con sesión iniciada (la imagen de Docker no lo trae), la
+base migrada y un perfil con sección `filter`. Cada corrida hace una sola pregunta, que gasta cupo de la suscripción, y
+espera hasta 60 segundos. Al terminar escribe `run: filter: item <id>: <estado>`; si el filtro ya había decidido la nota,
+informa su estado sin volver a preguntar. Sale con 1, y deja la nota como estaba, si la configuración o un perfil es
+inválido, si el ítem no existe, no tiene nota o está en un estado que el filtro no procesa, si su perfil no existe o no
+tiene `filter`, si la base falla, si Claude no está disponible o no responde con el formato, o con una señal.
 
 `lugen drain <etapa>` procesa los trabajos de la cola de esa etapa que ya se pueden correr o que vencen en
 segundos, y los que dejó a medias un proceso muerto, recién cuando pasaron más de 70 segundos desde que empezó el
@@ -73,6 +84,7 @@ del perfil es el del archivo sin `.yaml`. Campos:
 | `publish.network` | `youtube` | sí |
 | `publish.mode` | `private`, `unlisted` o `public` | no (default `private`) |
 | `source` | la fuente de noticias del canal, con los campos de abajo | no |
+| `filter` | cómo juzgar las notas del canal, con los campos de abajo | no |
 
 La fuente entera es opcional: sin `source`, el perfil es válido y no tiene fuente. Si está, estos son sus campos:
 
@@ -83,6 +95,14 @@ La fuente entera es opcional: sin `source`, el perfil es válido y no tiene fuen
 | `source.credit` | texto no vacío: el crédito que pide la fuente | sí |
 | `source.excluded_title_prefixes` | lista de prefijos de título a excluir, ninguno vacío; entre comillas si llevan `:` o `#` (`"APOD:"`) | no (default: ninguno) |
 | `source.min_text_length` | entero desde 1: el largo mínimo del texto, en caracteres | sí |
+
+`filter` también es opcional: sin él, el perfil es válido y `lugen run filter` no procesa sus notas. Si está, los dos
+campos son obligatorios:
+
+| Campo | Valores |
+|---|---|
+| `filter.audience` | texto no vacío: el público del canal, que Claude tiene en cuenta al juzgar |
+| `filter.min_score` | entero de 1 a 5: el puntaje desde el que una nota pasa |
 
 Una clave desconocida o repetida invalida el archivo. `lugen profiles` lista una línea
 `<nombre>: <idioma>: <tema>` por perfil, ordenadas por nombre; si algún perfil es inválido no lista ninguno,

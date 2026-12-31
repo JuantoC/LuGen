@@ -7,6 +7,7 @@ import (
 	"testing/fstest"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 
 	"github.com/JuantoC/LuGen/internal/core/profiles"
 )
@@ -95,7 +96,7 @@ func TestCA3_EmbeddedChannelsLoadTheFourInitialProfiles(t *testing.T) {
 		{Name: "fitness-en", Language: "en", Topic: "exercise and strength training science", Publish: publish},
 		{Name: "fitness-es", Language: "es", Topic: "ciencia del ejercicio y la musculación", Publish: publish},
 	}
-	if diff := cmp.Diff(want, got); diff != "" {
+	if diff := cmp.Diff(want, got, cmpopts.IgnoreFields(profiles.Profile{}, "Filter")); diff != "" {
 		t.Errorf("Load(Channels()) mismatch (-want +got):\n%s", diff)
 	}
 }

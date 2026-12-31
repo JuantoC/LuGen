@@ -1,0 +1,53 @@
+# CA28: an invalid configuration, an invalid profile, even if it is not the one of the note, or an invalid --item give
+# the same report as the other commands, without asking Claude or touching the note.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested ITEM
+fakeclaude good.json
+
+env LUGEN_ENV=staging
+exitcode 1 lugentest run filter --item $ITEM
+! stdout .
+stderr '\Aconfig error: LUGEN_ENV: [^\n]+\n\z'
+env LUGEN_ENV=
+
+exitcode 1 lugentest run filter
+! stdout .
+stderr '\AError: [^\n]*\bitem\b[^\n]*\n\z'
+
+exitcode 1 lugentest run filter --item abc
+! stdout .
+stderr '\AError: [^\n]*\bitem\b[^\n]*\n\z'
+
+exitcode 1 lugentest run filter --item 0x1
+! stdout .
+stderr '\AError: [^\n]*\bitem\b[^\n]*\n\z'
+
+cp broken.yaml profiles/other.yaml
+exitcode 1 lugentest run filter --item $ITEM
+! stdout .
+stderr '\Aprofile error: other: filter.audience: required\nprofile error: other: filter.min_score: must be from 1 to 5, got 9\n\z'
+
+clauderuns 0
+itemstatus $ITEM ingested
+emptytable filter_results
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4
+
+-- broken.yaml --
+topic: gardening
+language: es
+publish:
+  network: youtube
+filter:
+  min_score: 9

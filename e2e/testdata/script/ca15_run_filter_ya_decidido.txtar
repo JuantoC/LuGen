@@ -1,0 +1,50 @@
+# CA15: an item that the filter already decided reports the status it has, also a later one, without asking Claude again
+# and without changing the item or its judgment.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested ACCEPTED
+seednote astro ingested REJECTED
+fakeclaude good.json
+exitcode 0 lugentest run filter --item $ACCEPTED
+fakeclaude low.json
+exitcode 0 lugentest run filter --item $REJECTED
+dumpresults
+cp stdout before.txt
+clauderuns 2
+
+exitcode 0 lugentest run filter --item $ACCEPTED
+stdout '\Arun: filter: item '$ACCEPTED': filtered\n\z'
+! stderr .
+itemstatus $ACCEPTED filtered
+itemreason $ACCEPTED none
+
+exitcode 0 lugentest run filter --item $REJECTED
+stdout '\Arun: filter: item '$REJECTED': rejected\n\z'
+! stderr .
+itemstatus $REJECTED rejected
+itemreason $REJECTED 'score too low'
+
+setstatus $ACCEPTED scripted
+exitcode 0 lugentest run filter --item $ACCEPTED
+stdout '\Arun: filter: item '$ACCEPTED': scripted\n\z'
+! stderr .
+itemstatus $ACCEPTED scripted
+
+clauderuns 2
+dumpresults
+cmp stdout before.txt
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}
+
+-- low.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":2,"repeats":false,"reason":"Un juicio privado."}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4

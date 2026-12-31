@@ -1,0 +1,55 @@
+# CA22: neither the title, the text nor the reason reach the output, whether the note is decided or the answer is out of
+# format, even with line breaks and terminal sequences in them.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested ACCEPTED hostile.json
+seednote astro ingested REJECTED hostile.json
+seednote astro ingested UNDECIDED hostile.json
+
+fakeclaude good.json
+exitcode 0 lugentest run filter --item $ACCEPTED
+stdout '\Arun: filter: item '$ACCEPTED': filtered\n\z'
+! stderr .
+
+fakeclaude low.json
+exitcode 0 lugentest run filter --item $REJECTED
+stdout '\Arun: filter: item '$REJECTED': rejected\n\z'
+! stderr .
+
+fakeclaude malformed.json
+exitcode 1 lugentest run filter --item $UNDECIDED
+! stdout .
+stderr '\Arun error: [^\n]*no structured answer[^\n]*\n\z'
+! stderr 'SECRET|second line|\x1b'
+itemstatus $UNDECIDED ingested
+
+fakeclaude unknown-kind.json
+exitcode 1 lugentest run filter --item $UNDECIDED
+! stdout .
+stderr '\Arun error: [^\n]*no structured answer[^\n]*\n\z'
+! stderr 'SECRET|second line|\x1b'
+itemstatus $UNDECIDED ingested
+
+-- hostile.json --
+{"Title":"SECRET-TITLE\u001b[31m\nsecond line","Text":"SECRET-TEXT\u001b]0;owned\u0007\nsecond line"}
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"SECRET-REASON\u001b[31m\nsecond line"}}
+
+-- low.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":1,"repeats":false,"reason":"SECRET-REASON\u001b[31m\nsecond line"}}
+
+-- malformed.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":6,"repeats":false,"reason":"SECRET-REASON\u001b[31m\nsecond line"}}
+
+-- unknown-kind.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"SECRET-KIND\u001b[31m","score":4,"repeats":false,"reason":"SECRET-REASON\u001b[31m\nsecond line"}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4

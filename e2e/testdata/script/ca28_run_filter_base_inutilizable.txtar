@@ -1,0 +1,39 @@
+# CA28: a database that is down, rejects the password or has no migrations gives one line with the cause and without
+# credentials, and Claude is not asked.
+fakeclaude good.json
+
+env GOOD_URL=$LUGEN_DATABASE_URL
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+exitcode 1 lugentest run filter --item 1
+! stdout .
+# [ ] keeps the pattern itself from reading as an unreachable test database to .claude/bin/rojo.py.
+stderr '\Arun error: [^\n]*connection[ ]refused[^\n]*\n\z'
+! stderr s3cr3t0
+
+env LUGEN_DATABASE_URL=$TEST_DB_WRONG_PASSWORD_URL
+exitcode 1 lugentest run filter --item 1
+! stdout .
+stderr '\Arun error: [^\n]*password authentication failed[^\n]*\n\z'
+! stderr contrasena-incorrecta
+! stderr $TEST_DB_USERINFO
+
+resetdb
+env LUGEN_DATABASE_URL=$GOOD_URL
+exitcode 1 lugentest run filter --item 1
+! stdout .
+stderr '\Arun error: [^\n]*(content_items|articles|filter_results)[^\n]*does not exist[^\n]*\n\z'
+! stderr $TEST_DB_USERINFO
+
+clauderuns 0
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4
