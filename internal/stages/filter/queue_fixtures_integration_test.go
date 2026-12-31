@@ -156,7 +156,7 @@ func startDrain(ctx context.Context, t *testing.T, pool *pgxpool.Pool, client ll
 	done := make(chan drained, 1)
 	var running sync.WaitGroup
 	running.Go(func() {
-		result, err := queue.DrainOneByOne(ctx, pool, filter.QueueName, workers, slog.New(slog.DiscardHandler))
+		result, err := queue.Drain(ctx, pool, filter.QueueName, workers, slog.New(slog.DiscardHandler))
 		done <- drained{result, err}
 	})
 	t.Cleanup(func() {
@@ -172,7 +172,7 @@ func waitDrained(t *testing.T, done <-chan drained) drained {
 	case got := <-done:
 		return got
 	case <-time.After(drainLimit):
-		t.Fatalf("DrainOneByOne() did not end within %v", drainLimit)
+		t.Fatalf("Drain() did not end within %v", drainLimit)
 		return drained{}
 	}
 }
@@ -190,21 +190,21 @@ func (d drained) require(t *testing.T, want queue.Result) {
 		wantErr = queue.ErrJobsFailed
 	}
 	if d.result != want || !errors.Is(d.err, wantErr) {
-		t.Fatalf("DrainOneByOne() = %+v, error %v, want %+v, error %v", d.result, d.err, want, wantErr)
+		t.Fatalf("Drain() = %+v, error %v, want %+v, error %v", d.result, d.err, want, wantErr)
 	}
 }
 
 func (d drained) assertCause(t *testing.T, want string) {
 	t.Helper()
 	if d.err == nil || !strings.Contains(d.err.Error(), want) {
-		t.Errorf("DrainOneByOne() error = %v, want one with the cause %q", d.err, want)
+		t.Errorf("Drain() error = %v, want one with the cause %q", d.err, want)
 	}
 }
 
 func (d drained) assertSomeError(t *testing.T) {
 	t.Helper()
 	if d.err == nil {
-		t.Errorf("DrainOneByOne() = %+v without an error, want one", d.result)
+		t.Errorf("Drain() = %+v without an error, want one", d.result)
 	}
 }
 

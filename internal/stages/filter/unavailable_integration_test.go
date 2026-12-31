@@ -40,7 +40,7 @@ func TestCA18_AnyAnswerInBetweenKeepsTheDrainAsking(t *testing.T) {
 func (d drained) assertClaudeUnavailable(t *testing.T) {
 	t.Helper()
 	if !errors.Is(d.err, llm.ErrUnavailable) || errors.Is(d.err, queue.ErrJobsFailed) {
-		t.Errorf("DrainOneByOne() error = %v, want llm.ErrUnavailable and not ErrJobsFailed", d.err)
+		t.Errorf("Drain() error = %v, want llm.ErrUnavailable and not ErrJobsFailed", d.err)
 	}
 }
 

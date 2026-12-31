@@ -1,0 +1,20 @@
+# CA28: when there never was a job, lugen drain filter ends by itself with zero counts, asks Claude nothing and changes
+# no note, although some are still in ingested.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ONE
+seednote astro-es ingested TWO
+fakeclaude good.json
+
+exitcode 0 lugen drain filter
+stdout '\Adrain: filter: 0 completed, 0 failed\n\z'
+! stderr .
+clauderuns 0
+itemstatus $ONE ingested
+itemreason $ONE none
+itemstatus $TWO ingested
+itemreason $TWO none
+emptytable filter_results
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

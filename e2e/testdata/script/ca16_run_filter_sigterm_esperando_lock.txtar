@@ -1,0 +1,26 @@
+# CA16: SIGTERM ends a lugen run filter that waits for a lock of another session, while that lock is still held; the
+# note stays as it was and the next run judges it.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ITEM
+fakeclaude good.json
+locktable content_items
+
+! exec lugen run filter --item $ITEM &
+waitlocked content_items
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Arun error: [^\n]+\n\z'
+
+unlocktable
+itemstatus $ITEM ingested
+exitcode 0 lugen run filter --item $ITEM
+stdout '\Arun: filter: item '$ITEM': filtered\n\z'
+! stderr .
+itemstatus $ITEM filtered
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

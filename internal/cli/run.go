@@ -6,20 +6,15 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 
 	"github.com/JuantoC/LuGen/internal/core/llm"
 	"github.com/JuantoC/LuGen/internal/core/profiles"
-	"github.com/JuantoC/LuGen/internal/stages/dummy"
 	"github.com/JuantoC/LuGen/internal/stages/filter"
 )
 
 const (
-	runTimeout = 5 * time.Minute
-
-	stageDummy  = "dummy"
+	runTimeout  = 5 * time.Minute
 	stageFilter = "filter"
 )
 
@@ -33,7 +28,7 @@ func newRunCmd(deps Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:       "run <stage> --item <id>",
 		Short:     "Run a single stage on one content item",
-		ValidArgs: []string{stageDummy, stageFilter},
+		ValidArgs: []string{stageFilter},
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		RunE:      run.execute,
 	}
@@ -58,20 +53,12 @@ func (r *stageRun) execute(cmd *cobra.Command, args []string) error {
 		reportConfigErrors(cmd.ErrOrStderr(), r.ConfigErr)
 		return r.ConfigErr
 	}
-	if args[0] == stageFilter {
-		return r.executeFilter(cmd)
-	}
-	status, err := runDummy(cmd.Context(), r.Config.DatabaseURL, r.itemID)
-	return r.report(cmd, stageDummy, status, err)
-}
-
-func (r *stageRun) executeFilter(cmd *cobra.Command) error {
 	loaded, err := r.loadProfiles(cmd)
 	if err != nil {
 		return err
 	}
 	status, err := runFilter(cmd.Context(), r.Config.DatabaseURL, loaded, r.itemID)
-	return r.report(cmd, stageFilter, status, err)
+	return r.report(cmd, args[0], status, err)
 }
 
 // loadProfiles also writes in stderr what is wrong with them.
@@ -105,37 +92,6 @@ func runFilter(ctx context.Context, url string, loaded []profiles.Profile, itemI
 	if err != nil {
 		// No context added: the text of the stage is the whole message the user sees.
 		return "", fmt.Errorf("%w", err)
-	}
-	return status, nil
-}
-
-func runDummy(ctx context.Context, url string, itemID int64) (string, error) {
-	pool, err := openDatabase(ctx, url)
-	if err != nil {
-		return "", err
-	}
-	defer closeOrAbandon(pool)
-	ctx, cancel := context.WithTimeout(ctx, runTimeout)
-	defer cancel()
-	return processInTransaction(ctx, pool, itemID)
-}
-
-func processInTransaction(ctx context.Context, pool *pgxpool.Pool, itemID int64) (string, error) {
-	var status string
-	var stageErr error
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		var err error
-		if status, err = dummy.Process(ctx, tx, itemID); err != nil {
-			// No context added: the text of the stage is the whole message the user sees.
-			stageErr = err
-		}
-		return stageErr
-	})
-	if stageErr != nil {
-		return "", stageErr
-	}
-	if err != nil {
-		return "", fmt.Errorf("run dummy in a transaction: %w", err)
 	}
 	return status, nil
 }

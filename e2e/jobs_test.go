@@ -10,37 +10,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/rogpeppe/go-internal/testscript"
-
-	"github.com/JuantoC/LuGen/internal/core/db"
-	"github.com/JuantoC/LuGen/internal/stages/dummy"
 )
 
-// cmdEnqueue enqueues the job of a stage for one item, as a producer would, with the options that the job
-// itself declares: enqueue dummy <id>.
-func cmdEnqueue(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) != 2 || args[0] != "dummy" {
-		ts.Fatalf("usage: enqueue dummy <id>")
-	}
-	id, err := strconv.ParseInt(args[1], 10, 64)
-	ts.Check(err)
-	job := dummy.JobArgs{ItemID: id}
-	if got := job.Kind(); got != "dummy" {
-		ts.Fatalf("kind of the dummy job = %q, want \"dummy\"", got)
-	}
-	ctx := context.Background()
-	pool, err := db.Connect(ctx, testDatabaseURL())
-	ts.Check(err)
-	defer pool.Close()
-	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
-	ts.Check(err)
-	_, err = client.Insert(ctx, job, nil)
-	ts.Check(err)
-}
-
-// cmdEnqueueKind leaves in the queue of dummy a job of another kind, as one enqueued before a rename:
+// cmdEnqueueKind leaves in the queue of filter a job of another kind, as one enqueued before a rename:
 // enqueuekind <kind> <id>.
 func cmdEnqueueKind(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) != 2 {
@@ -50,22 +23,15 @@ func cmdEnqueueKind(ts *testscript.TestScript, neg bool, args []string) {
 	ts.Check(err)
 	const query = `
 INSERT INTO river_job (kind, queue, max_attempts, args)
-VALUES ($1, 'dummy', 3, jsonb_build_object('item_id', $2::bigint))`
+VALUES ($1, 'filter', 3, jsonb_build_object('item_id', $2::bigint))`
 	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
 		_, err := conn.Exec(ctx, query, args[0], id)
 		return err
 	})
 }
 
-// cmdJobCount asserts how many jobs of the queue of dummy are in any of these states: jobcount <n> <state>...
-func cmdJobCount(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) < 2 {
-		ts.Fatalf("usage: jobcount <n> <state>...")
-	}
-	assertStageJobs(ts, "dummy", args[0], args[1:])
-}
-
-// cmdStageJobs is jobcount for the queue of any stage: stagejobs <stage> <n> <state>...
+// cmdStageJobs asserts how many jobs of the queue of a stage are in any of these states:
+// stagejobs <stage> <n> <state>...
 func cmdStageJobs(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) < 3 {
 		ts.Fatalf("usage: stagejobs <stage> <n> <state>...")
@@ -94,19 +60,6 @@ func cmdSeedJob(ts *testscript.TestScript, neg bool, args []string) {
 	const query = `
 INSERT INTO river_job (kind, queue, max_attempts, args)
 VALUES ($1::text, $1::text, 3, jsonb_build_object('item_id', $2::text::bigint))`
-	insertJobs(ts, query, args[0], args[1:])
-}
-
-// cmdOrphanJob leaves in the queue of a stage the job that a process which died two hours ago was running, in its
-// first attempt: orphanjob <stage> <id>.
-func cmdOrphanJob(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) != 2 {
-		ts.Fatalf("usage: orphanjob <stage> <id>")
-	}
-	const query = `
-INSERT INTO river_job (kind, queue, max_attempts, args, state, attempt, attempted_by, attempted_at, scheduled_at)
-VALUES ($1::text, $1::text, 3, jsonb_build_object('item_id', $2::text::bigint), 'running', 1, '{dead-process}',
-	now() - interval '2 hours', now() - interval '2 hours')`
 	insertJobs(ts, query, args[0], args[1:])
 }
 

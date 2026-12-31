@@ -1,0 +1,24 @@
+# CA21: SIGTERM ends a lugen drain filter that could not take any job because Postgres rejects it, and its only error
+# line says so: without that cause, it would look like a drain that was working when the signal arrived.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ITEM
+seedjob filter $ITEM
+fakeclaude good.json
+rejectfetch
+
+! exec lugen drain filter &
+waitrejected 2
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Adrain error: [^\n]*fetch rejected by the test[^\n]*\n\z'
+! stderr $TEST_DB_USERINFO
+
+itemstatus $ITEM ingested
+stagejobs filter 1 available
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

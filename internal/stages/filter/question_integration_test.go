@@ -258,7 +258,7 @@ func TestCA14_CoveredTitlesAreTheOnesAcceptedInTheLast14Days(t *testing.T) {
 	seedJudged(t, pool, ingestedNote().titled("rejected by the filter").in("rejected"), judgedAgo(day, 2).rejected())
 	seedJudged(t, pool, ingestedNote().titled("rejected with a stricter minimum").in("filtered"), judgedAgo(day, 4).rejected())
 	seedNote(t, pool, ingestedNote().titled("rejected by the ingestion").in("rejected"))
-	seedNote(t, pool, ingestedNote().titled("filtered by dummy").in("filtered"))
+	seedNote(t, pool, ingestedNote().titled("filtered by hand").in("filtered"))
 	seedNote(t, pool, ingestedNote().titled("failed without a judgment").in("failed"))
 	seedNote(t, pool, ingestedNote().titled("still waiting"))
 	item := seedNote(t, pool, ingestedNote().titled("the note itself"))
@@ -271,7 +271,7 @@ func TestCA14_CoveredTitlesAreTheOnesAcceptedInTheLast14Days(t *testing.T) {
 	}
 }
 
-// moveByHand changes an item as dummy, a later stage or a person would, without a new judgment.
+// moveByHand changes an item as a later stage or a person would, without a new judgment.
 func moveByHand(t *testing.T, pool *pgxpool.Pool, itemID int64, status, reason string) {
 	t.Helper()
 	execSQL(t, pool, "UPDATE content_items SET status = $2, status_reason = nullif($3, '') WHERE id = $1",
@@ -286,12 +286,12 @@ func TestCA14_ANoteTheFilterRejectedNeverCountsAsCovered(t *testing.T) {
 		said           answer
 		status, reason string
 	}{
-		{"low score, filtered by dummy", lowScore, "filtered", reasonLowScore},
-		{"low score, filtered by dummy without its reason", lowScore, "filtered", ""},
+		{"low score, filtered by hand", lowScore, "filtered", reasonLowScore},
+		{"low score, filtered by hand without its reason", lowScore, "filtered", ""},
 		{"low score, failed", lowScore, "failed", "voice provider timeout"},
 		{"low score, failed without a reason", lowScore, "failed", ""},
-		{"repeated, filtered by dummy", repeated, "filtered", reasonRepeated},
-		{"repeated, filtered by dummy without its reason", repeated, "filtered", ""},
+		{"repeated, filtered by hand", repeated, "filtered", reasonRepeated},
+		{"repeated, filtered by hand without its reason", repeated, "filtered", ""},
 		{"repeated, failed", repeated, "failed", "voice provider timeout"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1,0 +1,11 @@
+# CA31: an empty --item, or one past the largest 64-bit integer, is a usage error of one line that names the flag.
+# The database is down: a command that gets as far as using it reports a run error instead.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+
+exitcode 1 lugen run filter --item=
+! stdout .
+stderr '\AError: [^\n]*\bitem\b[^\n]*\n\z'
+
+exitcode 1 lugen run filter --item 9223372036854775808
+! stdout .
+stderr '\AError: [^\n]*\bitem\b[^\n]*\n\z'

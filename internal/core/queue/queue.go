@@ -15,7 +15,8 @@ import (
 )
 
 const (
-	maxWorkers   = 10
+	// maxWorkers is 1 because two notes of the same story, judged at once, would not see each other.
+	maxWorkers   = 1
 	pollInterval = 100 * time.Millisecond
 	// rescueStuckJobsAfter has to stay above the Timeout of every worker, or River rescues jobs that still run.
 	rescueStuckJobsAfter = 70 * time.Second
@@ -37,11 +38,10 @@ type Result struct {
 }
 
 type drainRun struct {
-	pool       *pgxpool.Pool
-	queueName  string
-	maxWorkers int
-	clientID   string
-	startedAt  time.Time
+	pool      *pgxpool.Pool
+	queueName string
+	clientID  string
+	startedAt time.Time
 }
 
 // Drain returns a valid Result also with ErrJobsFailed. If ctx is canceled, the error is its cause. The caller owns
@@ -49,15 +49,7 @@ type drainRun struct {
 func Drain(
 	ctx context.Context, pool *pgxpool.Pool, queueName string, workers *river.Workers, logger *slog.Logger,
 ) (Result, error) {
-	run := drainRun{pool: pool, queueName: queueName, maxWorkers: maxWorkers}
-	return run.drain(ctx, workers, logger)
-}
-
-// DrainOneByOne is Drain without two jobs at once.
-func DrainOneByOne(
-	ctx context.Context, pool *pgxpool.Pool, queueName string, workers *river.Workers, logger *slog.Logger,
-) (Result, error) {
-	run := drainRun{pool: pool, queueName: queueName, maxWorkers: 1}
+	run := drainRun{pool: pool, queueName: queueName}
 	return run.drain(ctx, workers, logger)
 }
 
@@ -90,7 +82,7 @@ func (r drainRun) newClient(workers *river.Workers, logger *slog.Logger) (*river
 		Logger:            logger,
 		// LISTEN would open one more connection, outside the limit of the pool.
 		PollOnly:             true,
-		Queues:               map[string]river.QueueConfig{r.queueName: {MaxWorkers: r.maxWorkers}},
+		Queues:               map[string]river.QueueConfig{r.queueName: {MaxWorkers: maxWorkers}},
 		RescueStuckJobsAfter: rescueStuckJobsAfter,
 		SoftStopTimeout:      softStopTimeout,
 		Workers:              workers,

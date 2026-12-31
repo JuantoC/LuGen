@@ -28,12 +28,12 @@ exitcode 1 lugentest run filter --item $FAILED
 stderr '\Arun error: content item '$FAILED' is failed, filter processes ingested\n\z'
 itemstatus $FAILED failed
 
-seednote astro ingested DUMMY
-exitcode 0 lugentest run dummy --item $DUMMY
-exitcode 1 lugentest run filter --item $DUMMY
+seednote astro ingested MOVED
+setstatus $MOVED filtered
+exitcode 1 lugentest run filter --item $MOVED
 ! stdout .
-stderr '\Arun error: content item '$DUMMY' is filtered, filter processes ingested\n\z'
-itemstatus $DUMMY filtered
+stderr '\Arun error: content item '$MOVED' is filtered, filter processes ingested\n\z'
+itemstatus $MOVED filtered
 
 seeditem published BARE_PUBLISHED
 exitcode 1 lugentest run filter --item $BARE_PUBLISHED

@@ -52,6 +52,21 @@ RETURNING content_item_id`
 	ts.Setenv(args[2], strconv.FormatInt(id, 10))
 }
 
+// cmdSeedArticle gives an article to an item that has none: seedarticle <profile> <id>.
+func cmdSeedArticle(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 2 {
+		ts.Fatalf("usage: seedarticle <profile> <id>")
+	}
+	const query = `
+INSERT INTO articles (content_item_id, profile, source, url, title, body, published_at, ingested_at)
+VALUES ($2::text::bigint, $1, 'Test News', 'https://news.test/' || $2::text, $3, $4, now() - interval '1 day', now())`
+	note := defaultNote()
+	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, query, args[0], args[1], note.Title, note.Text)
+		return err
+	})
+}
+
 // cmdSetStatus moves an item by hand, as a later stage or a person would: setstatus <id> <status> [reason].
 func cmdSetStatus(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) < 2 || len(args) > 3 {

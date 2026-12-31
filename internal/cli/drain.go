@@ -15,7 +15,6 @@ import (
 	"github.com/JuantoC/LuGen/internal/core/llm"
 	"github.com/JuantoC/LuGen/internal/core/profiles"
 	"github.com/JuantoC/LuGen/internal/core/queue"
-	"github.com/JuantoC/LuGen/internal/stages/dummy"
 	"github.com/JuantoC/LuGen/internal/stages/filter"
 )
 
@@ -25,7 +24,7 @@ func newDrainCmd(deps Deps) *cobra.Command {
 	return &cobra.Command{
 		Use:       "drain <stage>",
 		Short:     "Process every pending job of a stage and exit",
-		ValidArgs: []string{stageDummy, stageFilter},
+		ValidArgs: []string{stageFilter},
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		RunE:      deps.runDrain,
 	}
@@ -41,11 +40,11 @@ func (d Deps) runDrain(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	result, err := drainStage(cmd.Context(), d.Config.DatabaseURL, loaded, args[0])
+	result, err := drainFilter(cmd.Context(), d.Config.DatabaseURL, loaded)
 	return reportDrain(cmd, args[0], result, err)
 }
 
-func drainStage(ctx context.Context, url string, loaded []profiles.Profile, stage string) (queue.Result, error) {
+func drainFilter(ctx context.Context, url string, loaded []profiles.Profile) (queue.Result, error) {
 	pool, err := openDatabase(ctx, url)
 	if err != nil {
 		return queue.Result{}, err
@@ -57,17 +56,11 @@ func drainStage(ctx context.Context, url string, loaded []profiles.Profile, stag
 	defer stop(nil)
 	// River rescues stuck jobs of every queue and discards those of an unregistered kind: every stage goes here.
 	workers := river.NewWorkers()
-	river.AddWorker(workers, dummy.NewWorker(pool))
 	river.AddWorker(workers, filter.NewWorker(pool, llm.Client{}, loaded, stop))
 	// River only logs that it cannot fetch jobs or elect a leader, and stderr has room for a single line.
 	var riverError lastRecord
 	logger := slog.New(slog.NewTextHandler(&riverError, &slog.HandlerOptions{Level: slog.LevelError}))
-	drain, queueName := queue.Drain, dummy.QueueName
-	if stage == stageFilter {
-		// Two notes of the same story judged at once would not see each other.
-		drain, queueName = queue.DrainOneByOne, filter.QueueName
-	}
-	result, err := drain(ctx, pool, queueName, workers, logger)
+	result, err := queue.Drain(ctx, pool, filter.QueueName, workers, logger)
 	return result, riverError.explain(err)
 }
 

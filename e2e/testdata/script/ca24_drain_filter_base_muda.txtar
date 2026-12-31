@@ -1,9 +1,9 @@
-# CA13: against a database that takes the connection and never answers, with no deadline in the URL, lugen drain
+# CA24: against a database that takes the connection and never answers, with no deadline in the URL, lugen drain filter
 # gives up by itself with one drain error line on stderr, without the password, and exit 1.
 muteport MUTE_PORT
 env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:${MUTE_PORT}/lugen
 
-! exec lugen drain dummy &
+! exec lugen drain filter &
 killafter 10s
 waitdial MUTE_PORT
 wait

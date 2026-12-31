@@ -19,9 +19,7 @@ go run ./cmd/lugen migrate        # aplica las migraciones pendientes (content_i
 go run ./cmd/lugen profiles       # lista los perfiles de canal embebidos (no necesita base)
 go run ./cmd/lugen ingest astro-es  # trae las notas nuevas de la fuente del perfil (necesita la base migrada)
 go run ./cmd/lugen run filter --item 1  # juzga con Claude una nota ya cargada (necesita la base migrada y `claude` con sesión)
-go run ./cmd/lugen run dummy --item 1  # corre una sola etapa sobre un ítem ya cargado (necesita la base migrada)
 go run ./cmd/lugen drain filter   # juzga con Claude todas las notas que encoló ingest (necesita la base migrada y `claude` con sesión)
-go run ./cmd/lugen drain dummy    # procesa los trabajos pendientes de la etapa y termina (necesita la base migrada)
 go build -o lugen ./cmd/lugen     # o compila el binario
 ```
 
@@ -54,12 +52,13 @@ segundos, y los que dejó a medias un proceso muerto, recién cuando pasaron má
 intento: antes no se distinguen de los de otro proceso vivo. No espera los que tienen una hora futura más lejana
 ni los que está corriendo otro proceso. Al terminar escribe `drain: <etapa>: <n> completed, <m> failed`. Sale con 1 si
 algún trabajo falló (con la causa de uno en stderr) o si no pudo llegar al final: configuración o un perfil inválido
-(una línea `profile error: ` por error, sin tocar la base, también en `drain dummy`), base caída o sin migrar, una
-señal o más de 5 minutos. Si no llega al final no escribe el conteo, aunque haya procesado trabajos.
+(una línea `profile error: ` por error, sin tocar la base), base caída o sin migrar, una señal o más de 5 minutos. Si no
+llega al final no escribe el conteo, aunque haya procesado trabajos. Hoy la única etapa es `filter`.
 
 `lugen drain filter` juzga las notas que encoló `lugen ingest`, de a una para que cada una se compare con las ya
 aceptadas, y las deja como `run filter`; un rechazo cuenta como completado. Una nota que ya no está en `ingested` se
-completa sin preguntar. Cuando algo falla:
+completa sin preguntar. A unos 4 o 5 segundos por nota, el plazo de 5 minutos alcanza para unas 60: si quedan más,
+termina con exit 1 y alcanza con volver a correrlo. Cuando algo falla:
 
 | Caso | Qué pasa |
 |---|---|
@@ -67,6 +66,20 @@ completa sin preguntar. Cuando algo falla:
 | Claude responde sin el formato | Vuelve a preguntar, hasta 3 intentos; después la nota queda `failed` con motivo `no structured answer` |
 | La nota no tiene artículo, o su perfil no existe o no tiene `filter` | Queda `failed` sin preguntar, con motivo `no article`, `unknown profile` o `no filter in the profile` |
 | La base falla al leer la nota, o al guardar el juicio o el paso a `failed` | Cuenta como fallido, la nota sigue en `ingested` y su trabajo se reintenta. Si era el último intento, se puede volver a correr a los 10 minutos. Si la base se cayó y no pudo ni anotar la falla, lo retoma un `drain` posterior, pasados más de 70 segundos; solo si eso agota los 3 intentos el trabajo se descarta, y la nota se juzga con `lugen run filter` |
+
+Para recuperar una nota que quedó `failed` por un perfil mal configurado (`unknown profile` o
+`no filter in the profile`):
+
+1. Corregir el perfil en `internal/core/profiles/channels/` y recompilar, porque va embebido en el binario (`go run` ya
+   lo hace).
+2. Volver el ítem a `ingested` en la base. Con la de Compose, para el ítem 1:
+
+   ```bash
+   docker compose exec db psql -U lugen -d lugen \
+     -c "UPDATE content_items SET status = 'ingested', status_reason = NULL WHERE id = 1 AND status = 'failed'"
+   ```
+
+3. Juzgarla con `lugen run filter --item 1`: su trabajo en la cola ya se canceló, así que `drain filter` no la toma.
 
 ## Configuración
 
@@ -143,8 +156,6 @@ Un módulo de Go con un binario, `lugen`. Monolito modular: una etapa por paquet
   perfiles de canal), a medida que se construye.
 - `internal/stages/<etapa>/`: una por etapa del pipeline (ingest, filter, script, voice, render, publish).
   Una etapa no importa a otra: se comunican por la base y la cola.
-  `dummy` es una etapa de prueba: pasa un ítem de `ingested` a `filtered`. Para probarla a mano sirve un ítem que
-  haya cargado `lugen ingest`.
 
 Las dependencias van hacia adentro: `cmd` usa la CLI, la CLI usa etapas y núcleo, las etapas usan el núcleo
 y el núcleo no importa a nadie de arriba. Lo controla `depguard` en `.golangci.yml`.

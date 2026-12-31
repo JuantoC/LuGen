@@ -102,7 +102,7 @@ func TestCA7_ANoteOutOfIngestedStaysAsItIs(t *testing.T) {
 	}{
 		{"failed by hand", itemState{Status: "failed", Reason: "voice provider timeout"}},
 		{"rejected by the ingestion", itemState{Status: "rejected", Reason: "text too short"}},
-		{"filtered by dummy", itemState{Status: "filtered"}},
+		{"filtered by hand", itemState{Status: "filtered"}},
 		{"scripted with its judgment", itemState{Status: "scripted", Judgments: []judgment{judgedAgo(day, 5)}}},
 		{"published with its judgment", itemState{Status: "published", Judgments: []judgment{judgedAgo(day, 4)}}},
 		{"failed with its judgment", itemState{
