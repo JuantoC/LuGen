@@ -4,6 +4,7 @@ package llm_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"strings"
@@ -125,7 +126,7 @@ func TestCA11_OwnTimeout(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			installClaude(t, "", tc.steps...)
 			q := question()
-			q.Text = strings.Repeat("more than a pipe holds ", 10_000)
+			q.Data = json.RawMessage(`"` + strings.Repeat("more than a pipe holds ", 10_000) + `"`)
 			got := ask(t.Context(), shortTimeout, q)
 			got.assertUnavailable(t)
 			got.assertSays(t, saysTimeout)
@@ -281,7 +282,7 @@ const leakAll = `cat "$rec/args" "$rec/env" "$rec/text" >&2`
 func confidentialQuestion() llm.Question {
 	q := question()
 	q.Instructions = "CONFIDENTIAL-INSTRUCTIONS"
-	q.Text = "CONFIDENTIAL-TEXT"
+	q.Data = json.RawMessage(`{"title":"CONFIDENTIAL-TEXT"}`)
 	return q
 }
 

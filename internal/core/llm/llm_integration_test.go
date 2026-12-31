@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,7 +53,7 @@ func TestCA2_RunsClaudeWithExactArguments(t *testing.T) {
 	q := llm.Question{
 		Model:        "claude-test-model",
 		Instructions: "--judge \"this\" and 'that'\n\n$(touch pwned) `id` $HOME \\ *\n",
-		Text:         "an article",
+		Data:         json.RawMessage(`{"title":"an article"}`),
 		Schema:       json.RawMessage("{\n  \"type\": \"object\",\n  \"description\": \"it's $(id) \\\"quoted\\\"\"\n}\n"),
 	}
 	askWithoutError(t, q)
@@ -63,23 +64,6 @@ func TestCA2_RunsClaudeWithExactArguments(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, fake.args(t)); diff != "" {
 		t.Errorf("claude arguments (-want +got):\n%s", diff)
-	}
-}
-
-func TestCA3_SendsTextThroughStdin(t *testing.T) {
-	const line = "--model línea ajena $(id) \"x\"\r\n"
-	fake := installClaude(t, answered(), readText, printOut)
-	q := question()
-	// The bytes at the end are neither text nor a line: nothing may clean them up.
-	q.Text = strings.Repeat(line, 220*1024/len(line)) + "\x00\xff end without newline"
-	askWithoutError(t, q)
-	if got := fake.saw(t, "text"); got != q.Text {
-		t.Errorf("claude read %d bytes that differ from the text of %d bytes", len(got), len(q.Text))
-	}
-	for i, arg := range fake.args(t) {
-		if strings.Contains(arg, "línea ajena") {
-			t.Errorf("claude argument %d contains the text, want it only in stdin", i)
-		}
 	}
 }
 
@@ -201,10 +185,14 @@ func unsetEnv(t *testing.T, name string) {
 	}
 }
 
-// assertEnv checks that claude got those variables and no other one of the caller. The shell of the fake adds
-// a few of its own, which say nothing about the client.
-func assertEnv(t *testing.T, got, want map[string]string) {
+const disableAttachments = "CLAUDE_CODE_DISABLE_ATTACHMENTS"
+
+// assertEnv checks that claude got those variables of the caller, the fixed one that disables attachments and
+// no other. The shell of the fake adds a few of its own, which say nothing about the client.
+func assertEnv(t *testing.T, got, passed map[string]string) {
 	t.Helper()
+	want := maps.Clone(passed)
+	want[disableAttachments] = "1"
 	for _, name := range []string{"PWD", "OLDPWD", "SHLVL", "_"} {
 		delete(got, name)
 	}

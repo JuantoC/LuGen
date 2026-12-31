@@ -20,13 +20,15 @@ var (
 	ErrUnavailable = errors.New("claude is unavailable")
 	// ErrNoAnswer is a failure of this question: claude worked and gave no structured output.
 	ErrNoAnswer = errors.New("claude gave no structured answer")
+
+	errInvalidData = errors.New("question data is not valid JSON")
 )
 
-// Question carries untrusted content only in Text.
+// Question carries untrusted content only in Data, a JSON document.
 type Question struct {
 	Model        string
 	Instructions string
-	Text         string
+	Data         json.RawMessage
 	Schema       json.RawMessage
 }
 
@@ -37,6 +39,9 @@ type Client struct {
 
 // Ask returns the structured output without validating it against the schema.
 func (c Client) Ask(ctx context.Context, q Question) (json.RawMessage, error) {
+	if !json.Valid(q.Data) {
+		return nil, errInvalidData
+	}
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(c.Timeout, defaultTimeout))
 	defer cancel()
 	dir, err := os.MkdirTemp("", "lugen-claude-")

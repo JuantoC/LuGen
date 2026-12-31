@@ -1,12 +1,12 @@
 package llm
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -31,7 +31,7 @@ func runClaude(ctx context.Context, dir string, q Question) ([]byte, *os.Process
 		"--json-schema", string(q.Schema), "--output-format", "json")
 	cmd.Dir = dir
 	cmd.Env = allowedEnv()
-	cmd.Stdin = strings.NewReader(q.Text)
+	cmd.Stdin = bytes.NewReader(withoutMentions(q.Data))
 	cmd.Stdout = output
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return killGroup(cmd.Process) }
@@ -43,6 +43,11 @@ func runClaude(ctx context.Context, dir string, q Question) ([]byte, *os.Process
 		_ = killGroup(cmd.Process)
 	}
 	return output.content, cmd.ProcessState, runFailure(ctx, err)
+}
+
+// withoutMentions escapes each @ of a valid JSON document: claude opens the file that follows a literal one.
+func withoutMentions(document []byte) []byte {
+	return bytes.ReplaceAll(document, []byte("@"), []byte(`\u0040`))
 }
 
 // runFailure accepts exec.ErrWaitDelay: claude ended well and only a child held its output open.
@@ -61,7 +66,7 @@ func runFailure(ctx context.Context, err error) error {
 
 // allowedEnv is never nil: a nil Env would pass the whole environment, with the database password.
 func allowedEnv() []string {
-	env := []string{}
+	env := []string{"CLAUDE_CODE_DISABLE_ATTACHMENTS=1"}
 	for _, name := range []string{"PATH", "HOME", "CLAUDE_CONFIG_DIR", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"} {
 		if value, defined := os.LookupEnv(name); defined {
 			env = append(env, name+"="+value)

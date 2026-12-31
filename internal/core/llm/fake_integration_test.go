@@ -224,7 +224,7 @@ func question() llm.Question {
 	return llm.Question{
 		Model:        "claude-test-model",
 		Instructions: "judge the article",
-		Text:         "an article",
+		Data:         json.RawMessage(`{"title":"an article"}`),
 		Schema:       json.RawMessage(`{"type":"object"}`),
 	}
 }
