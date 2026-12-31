@@ -54,12 +54,22 @@ jobs:
       - name: la versión del PR sigue con la base y la cola que dejó main
         run: |
           sql() { psql "$LUGEN_DATABASE_URL" -v ON_ERROR_STOP=1 -qtA -c "$1"; }
+          # Un claude falso que acepta la nota: el check no gasta cupo ni necesita sesión.
+          mkdir "$RUNNER_TEMP/bin"
+          cat > "$RUNNER_TEMP/bin/claude" <<'FIN'
+          #!/bin/sh
+          cat > /dev/null
+          echo '{"type":"result","subtype":"success","is_error":false,"structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Prueba."}}'
+          FIN
+          chmod +x "$RUNNER_TEMP/bin/claude"
           "$RUNNER_TEMP/lugen-main" migrate
           sql "INSERT INTO content_items (status) VALUES ('ingested')"
+          sql "INSERT INTO articles (content_item_id, profile, source, url, title, body, published_at, ingested_at)
+               SELECT id, 'astro-es', 'NASA', 'https://example.test/1', 'Nota', 'Texto', now(), now() FROM content_items"
           sql "INSERT INTO river_job (kind, queue, max_attempts, args)
-               SELECT 'dummy', 'dummy', 3, jsonb_build_object('item_id', id) FROM content_items"
+               SELECT 'filter', 'filter', 3, jsonb_build_object('item_id', id) FROM content_items"
           "$RUNNER_TEMP/lugen-pr" migrate
-          "$RUNNER_TEMP/lugen-pr" drain dummy
+          PATH="$RUNNER_TEMP/bin:$PATH" "$RUNNER_TEMP/lugen-pr" drain filter
           estado=$(sql "SELECT status FROM content_items")
           echo "estado del ítem: $estado"
           [ "$estado" = filtered ]
