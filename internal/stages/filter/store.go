@@ -66,12 +66,16 @@ ORDER BY r.judged_at, r.content_item_id`
 	return titles, nil
 }
 
+// readCommitted overrides a stricter level, set in the database or its URL, which would turn losing the race into a
+// serialization error.
+func readCommitted() pgx.TxOptions {
+	return pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
+}
+
 // save returns the status that another process left if it moved the item first.
 func save(ctx context.Context, pool *pgxpool.Pool, itemID int64, decided decision) (string, error) {
 	var status string
-	// A stricter level, set in the database or its URL, would turn losing the race into a serialization error.
-	options := pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
-	err := pgx.BeginTxFunc(ctx, pool, options, func(tx pgx.Tx) error {
+	err := pgx.BeginTxFunc(ctx, pool, readCommitted(), func(tx pgx.Tx) error {
 		var err error
 		status, err = saveIfIngested(ctx, tx, itemID, decided)
 		return err
@@ -83,16 +87,49 @@ func save(ctx context.Context, pool *pgxpool.Pool, itemID int64, decided decisio
 }
 
 func saveIfIngested(ctx context.Context, tx pgx.Tx, itemID int64, decided decision) (string, error) {
-	const query = `
-UPDATE content_items SET status = $3, status_reason = nullif($4, '') WHERE id = $1 AND status = $2`
-	tag, err := tx.Exec(ctx, query, itemID, statusIngested, decided.status, decided.statusReason)
+	isMoved, err := moveIfIngested(ctx, tx, itemID, decided.status, decided.statusReason)
 	if err != nil {
-		return "", fmt.Errorf("change the status: %w", err)
+		return "", err
 	}
-	if tag.RowsAffected() == 0 {
+	if !isMoved {
 		return readStatus(ctx, tx, itemID)
 	}
 	return decided.status, saveResult(ctx, tx, itemID, decided)
+}
+
+// moveIfIngested tells whether it moved the item: another process may have done it first.
+func moveIfIngested(ctx context.Context, tx pgx.Tx, itemID int64, status, reason string) (bool, error) {
+	const query = `
+UPDATE content_items SET status = $3, status_reason = nullif($4, '') WHERE id = $1 AND status = $2`
+	tag, err := tx.Exec(ctx, query, itemID, statusIngested, status, reason)
+	if err != nil {
+		return false, fmt.Errorf("change the status: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// failIfIngested also deletes the judgment of an item that a person sent back: its title would still count as covered.
+func failIfIngested(ctx context.Context, pool *pgxpool.Pool, itemID int64, reason string) (bool, error) {
+	var isFailed bool
+	err := pgx.BeginTxFunc(ctx, pool, readCommitted(), func(tx pgx.Tx) error {
+		var err error
+		isFailed, err = moveIfIngested(ctx, tx, itemID, statusFailed, reason)
+		if err != nil || !isFailed {
+			return err
+		}
+		return deleteResult(ctx, tx, itemID)
+	})
+	if err != nil {
+		return false, fmt.Errorf("save content item %d as failed, %s: %w", itemID, reason, err)
+	}
+	return isFailed, nil
+}
+
+func deleteResult(ctx context.Context, tx pgx.Tx, itemID int64) error {
+	if _, err := tx.Exec(ctx, "DELETE FROM filter_results WHERE content_item_id = $1", itemID); err != nil {
+		return fmt.Errorf("delete the previous filter result: %w", err)
+	}
+	return nil
 }
 
 func readStatus(ctx context.Context, tx pgx.Tx, itemID int64) (string, error) {

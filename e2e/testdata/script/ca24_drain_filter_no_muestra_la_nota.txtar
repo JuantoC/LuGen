@@ -1,0 +1,49 @@
+# CA24: neither the title, the text nor the reason reach the output of lugen drain filter, whether the note is accepted,
+# rejected or runs out of attempts, even with line breaks and terminal sequences in them.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested ACCEPTED hostile.json
+seedjob filter $ACCEPTED
+fakeclaude good.json
+exitcode 0 lugentest drain filter
+stdout '\Adrain: filter: 1 completed, 0 failed\n\z'
+! stderr .
+itemstatus $ACCEPTED filtered
+
+seednote astro ingested REJECTED hostile.json
+seedjob filter $REJECTED
+fakeclaude low.json
+exitcode 0 lugentest drain filter
+stdout '\Adrain: filter: 1 completed, 0 failed\n\z'
+! stderr .
+itemstatus $REJECTED rejected
+
+seednote astro ingested UNDECIDED hostile.json
+seedjob filter $UNDECIDED
+fakeclaude malformed.json
+exitcode 1 lugentest drain filter
+stdout '\Adrain: filter: 0 completed, 1 failed\n\z'
+stderr '\Adrain error: [^\n]*no structured answer[^\n]*\n\z'
+! stderr 'SECRET|second line|\x1b'
+itemstatus $UNDECIDED failed
+
+-- hostile.json --
+{"Title":"SECRET-TITLE\u001b[31m\nsecond line","Text":"SECRET-TEXT\u001b]0;owned\u0007\nsecond line"}
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"SECRET-REASON\u001b[31m\nsecond line"}}
+
+-- low.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":1,"repeats":false,"reason":"SECRET-REASON\u001b[31m\nsecond line"}}
+
+-- malformed.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":6,"repeats":false,"reason":"SECRET-REASON\u001b[31m\nsecond line"}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4

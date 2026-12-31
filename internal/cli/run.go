@@ -66,13 +66,22 @@ func (r *stageRun) execute(cmd *cobra.Command, args []string) error {
 }
 
 func (r *stageRun) executeFilter(cmd *cobra.Command) error {
-	loaded, err := profiles.Load(r.Profiles)
+	loaded, err := r.loadProfiles(cmd)
 	if err != nil {
-		reportProfileErrors(cmd.ErrOrStderr(), err)
-		return fmt.Errorf("load profiles: %w", err)
+		return err
 	}
 	status, err := runFilter(cmd.Context(), r.Config.DatabaseURL, loaded, r.itemID)
 	return r.report(cmd, stageFilter, status, err)
+}
+
+// loadProfiles also writes in stderr what is wrong with them.
+func (d Deps) loadProfiles(cmd *cobra.Command) ([]profiles.Profile, error) {
+	loaded, err := profiles.Load(d.Profiles)
+	if err != nil {
+		reportProfileErrors(cmd.ErrOrStderr(), err)
+		return nil, fmt.Errorf("load profiles: %w", err)
+	}
+	return loaded, nil
 }
 
 func (r *stageRun) report(cmd *cobra.Command, stage, status string, err error) error {

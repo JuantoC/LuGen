@@ -17,9 +17,15 @@ const (
 	statusIngested = "ingested"
 	statusFiltered = "filtered"
 	statusRejected = "rejected"
+	statusFailed   = "failed"
 
 	reasonRepeatedStory = "repeated story"
 	reasonScoreTooLow   = "score too low"
+
+	reasonNoAnswer       = "no structured answer"
+	reasonNoArticle      = "no article"
+	reasonUnknownProfile = "unknown profile"
+	reasonNoFilter       = "no filter in the profile"
 )
 
 var (

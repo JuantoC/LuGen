@@ -45,9 +45,10 @@ type articleColumns struct {
 	publishedAt                             []time.Time
 }
 
+// insertArticles returns the ids of the items it leaves ingested, in ascending order.
 func insertArticles(
 	ctx context.Context, tx pgx.Tx, profile profiles.Profile, ingestedAt time.Time, articles []decidedArticle,
-) error {
+) ([]int64, error) {
 	// MERGE because, unlike that of INSERT, its RETURNING can pair each new id with its article.
 	const query = `
 WITH item AS (
@@ -56,17 +57,21 @@ WITH item AS (
 		AS article (status, reason, url, title, body, published_at)
 	ON false
 	WHEN NOT MATCHED THEN INSERT (status, status_reason) VALUES (article.status, nullif(article.reason, ''))
-	RETURNING content_items.id, article.url, article.title, article.body, article.published_at
+	RETURNING content_items.id, content_items.status, article.url, article.title, article.body, article.published_at
+), stored AS (
+	INSERT INTO articles (content_item_id, profile, source, url, title, body, published_at, ingested_at)
+	SELECT id, $1, $2, url, title, body, published_at, $3 FROM item
 )
-INSERT INTO articles (content_item_id, profile, source, url, title, body, published_at, ingested_at)
-SELECT id, $1, $2, url, title, body, published_at, $3 FROM item`
+SELECT id FROM item WHERE status = $10 ORDER BY id`
 	c := columnsOf(articles)
-	_, err := tx.Exec(ctx, query, profile.Name, profile.Source.Name, ingestedAt,
-		c.statuses, c.reasons, c.urls, c.titles, c.bodies, c.publishedAt)
+	// The error of Query comes back in CollectRows.
+	rows, _ := tx.Query(ctx, query, profile.Name, profile.Source.Name, ingestedAt,
+		c.statuses, c.reasons, c.urls, c.titles, c.bodies, c.publishedAt, statusIngested)
+	ingestedIDs, err := pgx.CollectRows(rows, pgx.RowTo[int64])
 	if err != nil {
-		return fmt.Errorf("insert the articles: %w", err)
+		return nil, fmt.Errorf("insert the articles: %w", err)
 	}
-	return nil
+	return ingestedIDs, nil
 }
 
 func columnsOf(articles []decidedArticle) articleColumns {

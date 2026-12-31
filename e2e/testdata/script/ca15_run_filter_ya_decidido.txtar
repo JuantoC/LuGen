@@ -1,5 +1,5 @@
 # CA15: an item that the filter already decided reports the status it has, also a later one, without asking Claude again
-# and without changing the item or its judgment.
+# and without changing the item or its judgment, with accepted included (CA25 of the task of the queue).
 resetdb
 exitcode 0 lugen migrate
 seednote astro ingested ACCEPTED
@@ -9,6 +9,7 @@ exitcode 0 lugentest run filter --item $ACCEPTED
 fakeclaude low.json
 exitcode 0 lugentest run filter --item $REJECTED
 dumpresults
+stdout '\A'$ACCEPTED' \| discovery \| 4 \| false \| true \| [^\n]+\n'$REJECTED' \| discovery \| 2 \| false \| false \| [^\n]+\n\z'
 cp stdout before.txt
 clauderuns 2
 
@@ -29,6 +30,7 @@ exitcode 0 lugentest run filter --item $ACCEPTED
 stdout '\Arun: filter: item '$ACCEPTED': scripted\n\z'
 ! stderr .
 itemstatus $ACCEPTED scripted
+itemreason $ACCEPTED none
 
 clauderuns 2
 dumpresults

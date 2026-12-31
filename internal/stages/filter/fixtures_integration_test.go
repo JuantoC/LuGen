@@ -5,6 +5,7 @@ package filter_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/url"
 	"os"
@@ -265,6 +266,11 @@ type outcome struct {
 	err    error
 }
 
+// String shows the text of the error: fmt prints only its address inside a struct.
+func (o outcome) String() string {
+	return fmt.Sprintf("%q, error %v", o.status, o.err)
+}
+
 func process(ctx context.Context, pool *pgxpool.Pool, itemID int64) outcome {
 	status, err := filter.Process(ctx, pool, llm.Client{Timeout: askLimit}, loadedProfiles(), itemID)
 	return outcome{status, err}
@@ -316,6 +322,8 @@ CREATE FUNCTION reject_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
 	RAISE EXCEPTION 'write rejected by the test';
 END $$`
 
+const dropRejection = "DROP FUNCTION IF EXISTS reject_write CASCADE"
+
 type rejection struct{ name, trigger string }
 
 // rejections are the writes of the filter that can fail once claude has answered.
@@ -335,9 +343,15 @@ func rejectWrites(t *testing.T, pool *pgxpool.Pool, trigger string) {
 	t.Helper()
 	execSQL(t, pool, createRejection)
 	t.Cleanup(func() {
-		if _, err := pool.Exec(context.WithoutCancel(t.Context()), "DROP FUNCTION reject_write CASCADE"); err != nil {
+		if _, err := pool.Exec(context.WithoutCancel(t.Context()), dropRejection); err != nil {
 			t.Errorf("stop rejecting writes: %v", err)
 		}
 	})
 	execSQL(t, pool, trigger)
+}
+
+// acceptWrites undoes rejectWrites before the test ends.
+func acceptWrites(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	execSQL(t, pool, dropRejection)
 }

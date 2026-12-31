@@ -1,0 +1,89 @@
+# CA1: after lugen ingest and lugen drain filter, every new note is filtered or rejected with its reason and its
+# judgment, without typing any id. A second drain has nothing to do and asks Claude nothing.
+resetdb
+exitcode 0 lugen migrate
+servefeed FEED_URL
+feedprofile astro $FEED_URL filter.yaml
+fakeclaudeabout 'A crew returns to the Moon' low.json good.json
+
+exitcode 0 lugentest ingest astro
+stdout '\Aingest: astro: 2 new, 2 rejected, 0 already known, 1 ignored\n\z'
+! stderr .
+clauderuns 0
+
+exitcode 0 lugentest drain filter
+stdout '\Adrain: filter: 2 completed, 0 failed\n\z'
+! stderr .
+clauderuns 2
+stagejobs filter 2 completed
+dumpitems
+cmp stdout items.txt
+dumpresults
+stdout -count=2 '^\d+ \| '
+stdout -count=1 '^\d+ \| discovery \| 4 \| false \| true \| '
+stdout -count=1 '^\d+ \| discovery \| 2 \| false \| false \| '
+cp stdout results.txt
+
+exitcode 0 lugentest drain filter
+stdout '\Adrain: filter: 0 completed, 0 failed\n\z'
+! stderr .
+clauderuns 2
+dumpitems
+cmp stdout items.txt
+dumpresults
+cmp stdout results.txt
+
+-- feed/page1.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>Webb looks at a star</title>
+<link>https://news.test/webb/</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>The telescope looked at a star.</p>]]></content:encoded>
+</item>
+<item>
+<title>APOD: a nebula</title>
+<link>https://news.test/apod/</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>A picture that is long enough.</p>]]></content:encoded>
+</item>
+<item>
+<title>A crew returns to the Moon</title>
+<link>https://news.test/moon/</link>
+<pubDate>{{daysAgo 6}}</pubDate>
+<content:encoded><![CDATA[<p>Four astronauts and one capsule.</p>]]></content:encoded>
+</item>
+<item>
+<title>Media advisory</title>
+<link>https://news.test/short/</link>
+<pubDate>{{daysAgo 2}}</pubDate>
+<content:encoded><![CDATA[<p>Call us.</p>]]></content:encoded>
+</item>
+<item>
+<title>An old launch</title>
+<link>https://news.test/old/</link>
+<pubDate>{{daysAgo 8}}</pubDate>
+<content:encoded><![CDATA[<p>This launch was long ago.</p>]]></content:encoded>
+</item>
+</channel>
+</rss>
+
+-- filter.yaml --
+filter:
+  audience: people curious about space
+  min_score: 4
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}
+
+-- low.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":2,"repeats":false,"reason":"Un juicio privado."}}
+
+-- items.txt --
+rejected | excluded title prefix | astro | Test News | https://news.test/apod/ | "APOD: a nebula" | "A picture that is long enough." | published 1 days ago | ingested now
+rejected | score too low | astro | Test News | https://news.test/moon/ | "A crew returns to the Moon" | "Four astronauts and one capsule." | published 6 days ago | ingested now
+rejected | text too short | astro | Test News | https://news.test/short/ | "Media advisory" | "Call us." | published 2 days ago | ingested now
+filtered | no reason | astro | Test News | https://news.test/webb/ | "Webb looks at a star" | "The telescope looked at a star." | published 1 days ago | ingested now

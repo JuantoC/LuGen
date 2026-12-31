@@ -1,0 +1,31 @@
+# CA9: a judgment whose commit Postgres always rejects leaves the note as it was, and its job in the queue for a later
+# run: lugen drain filter ends with the cause without using up the attempts.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested ITEM
+seedjob filter $ITEM
+fakeclaude good.json
+rejectcommit
+
+! exec lugentest drain filter &
+killafter 20s
+wait
+exited 1
+stdout '\Adrain: filter: 0 completed, 1 failed\n\z'
+stderr '\Adrain error: 1 jobs failed: [^\n]*commit rejected by the test[^\n]*\n\z'
+itemstatus $ITEM ingested
+itemreason $ITEM none
+emptytable filter_results
+stagejobs filter 1 available retryable scheduled
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4

@@ -84,6 +84,7 @@ type filterResult struct {
 	Kind          string
 	Score         int
 	Repeats       bool
+	Accepted      bool
 	Reason, Model string
 	PromptVersion int
 	JudgedAt      time.Time
@@ -97,8 +98,8 @@ func cmdDumpResults(ts *testscript.TestScript, neg bool, args []string) {
 	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
 		results, err := storedResults(ctx, conn)
 		for _, r := range results {
-			fmt.Fprintf(ts.Stdout(), "%d | %s | %d | %t | %q | %s | %d | %s\n", r.ItemID, r.Kind, r.Score, r.Repeats,
-				r.Reason, r.Model, r.PromptVersion, r.JudgedAt.UTC().Format(time.RFC3339Nano))
+			fmt.Fprintf(ts.Stdout(), "%d | %s | %d | %t | %t | %q | %s | %d | %s\n", r.ItemID, r.Kind, r.Score, r.Repeats,
+				r.Accepted, r.Reason, r.Model, r.PromptVersion, r.JudgedAt.UTC().Format(time.RFC3339Nano))
 		}
 		return err
 	})
@@ -106,7 +107,7 @@ func cmdDumpResults(ts *testscript.TestScript, neg bool, args []string) {
 
 func storedResults(ctx context.Context, conn *pgx.Conn) ([]filterResult, error) {
 	const query = `
-SELECT content_item_id, kind, score, repeats, reason, model, prompt_version, judged_at
+SELECT content_item_id, kind, score, repeats, accepted, reason, model, prompt_version, judged_at
 FROM filter_results ORDER BY content_item_id`
 	rows, err := conn.Query(ctx, query)
 	if err != nil {
@@ -119,7 +120,7 @@ FROM filter_results ORDER BY content_item_id`
 func installFakeClaude(ts *testscript.TestScript, steps string) {
 	dir := ts.MkAbs(claudeDir)
 	ts.Check(os.MkdirAll(dir, 0o750))
-	script := fmt.Sprintf("#!/bin/sh\ndir='%s'\necho run >> \"$dir/runs\"\ncat > /dev/null\n%s\n", dir, steps)
+	script := fmt.Sprintf("#!/bin/sh\ndir='%s'\necho run >> \"$dir/runs\"\ncat > \"$dir/question\"\n%s\n", dir, steps)
 	//nolint:gosec // G306: a program has to be executable.
 	ts.Check(os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o700))
 	ts.Setenv("PATH", strings.Join([]string{dir, os.Getenv(binDirEnv), os.Getenv("PATH")}, string(os.PathListSeparator)))
@@ -135,6 +136,16 @@ func cmdFakeClaude(ts *testscript.TestScript, neg bool, args []string) {
 		code = given
 	}
 	installFakeClaude(ts, fmt.Sprintf("cat '%s'\nexit %s", ts.MkAbs(args[0]), code))
+}
+
+// cmdFakeClaudeAbout installs a claude that prints the first file if the question has that text, and the second one if
+// not: fakeclaudeabout <text> <file> <other file>.
+func cmdFakeClaudeAbout(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 3 {
+		ts.Fatalf("usage: fakeclaudeabout <text> <file> <other file>")
+	}
+	installFakeClaude(ts, fmt.Sprintf("if grep -qF '%s' \"$dir/question\"; then cat '%s'; else cat '%s'; fi",
+		args[0], ts.MkAbs(args[1]), ts.MkAbs(args[2])))
 }
 
 // cmdHangClaude installs a claude that never answers: hangclaude.
@@ -184,11 +195,28 @@ func cmdClaudeRuns(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) != 1 {
 		ts.Fatalf("usage: clauderuns <n>")
 	}
+	if got := strconv.Itoa(claudeRuns(ts)); got != args[0] {
+		ts.Fatalf("claude ran %s times, want %s", got, args[0])
+	}
+}
+
+// cmdMaxClaudeRuns asserts that the fake claude ran at least once and no more than that since the script began:
+// maxclauderuns <n>.
+func cmdMaxClaudeRuns(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 1 {
+		ts.Fatalf("usage: maxclauderuns <n>")
+	}
+	limit, err := strconv.Atoi(args[0])
+	ts.Check(err)
+	if got := claudeRuns(ts); got < 1 || got > limit {
+		ts.Fatalf("claude ran %d times, want from 1 to %d", got, limit)
+	}
+}
+
+func claudeRuns(ts *testscript.TestScript) int {
 	runs, err := os.ReadFile(filepath.Join(ts.MkAbs(claudeDir), "runs"))
 	if !errors.Is(err, fs.ErrNotExist) {
 		ts.Check(err)
 	}
-	if got := strconv.Itoa(strings.Count(string(runs), "run")); got != args[0] {
-		ts.Fatalf("claude ran %s times, want %s", got, args[0])
-	}
+	return strings.Count(string(runs), "run")
 }

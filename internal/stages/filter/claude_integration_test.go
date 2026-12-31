@@ -120,13 +120,19 @@ func (f fakeClaude) assertRuns(t *testing.T, want int) {
 // waitAsked waits until claude has the question; it fails if the filter ends before that.
 func (f fakeClaude) waitAsked(t *testing.T, done <-chan outcome) {
 	t.Helper()
+	waitQuestion(t, f, done)
+}
+
+// waitQuestion waits until claude has a question that it holds; it fails if what asks ends before that.
+func waitQuestion[T any](t *testing.T, f fakeClaude, done <-chan T) {
+	t.Helper()
 	limit := time.After(stepLimit)
 	ticker := time.NewTicker(pollEvery)
 	defer ticker.Stop()
 	for !f.isReady() {
 		select {
 		case got := <-done:
-			t.Fatalf("Process() = %q, %v before claude answered, want it to ask and wait", got.status, got.err)
+			t.Fatalf("ended with %v before claude answered, want it to ask and wait", got)
 		case <-limit:
 			t.Fatal("claude was never asked")
 		case <-ticker.C:

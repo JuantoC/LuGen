@@ -20,14 +20,17 @@ go run ./cmd/lugen profiles       # lista los perfiles de canal embebidos (no ne
 go run ./cmd/lugen ingest astro-es  # trae las notas nuevas de la fuente del perfil (necesita la base migrada)
 go run ./cmd/lugen run filter --item 1  # juzga con Claude una nota ya cargada (necesita la base migrada y `claude` con sesión)
 go run ./cmd/lugen run dummy --item 1  # corre una sola etapa sobre un ítem ya cargado (necesita la base migrada)
+go run ./cmd/lugen drain filter   # juzga con Claude todas las notas que encoló ingest (necesita la base migrada y `claude` con sesión)
 go run ./cmd/lugen drain dummy    # procesa los trabajos pendientes de la etapa y termina (necesita la base migrada)
 go build -o lugen ./cmd/lugen     # o compila el binario
 ```
 
 `lugen ingest <perfil>` lee el feed de la fuente del perfil y guarda en `articles` las notas nuevas de los últimos 7
 días, cada una con su ítem en `content_items`: `ingested`, o `rejected` con su motivo si el título empieza con un
-prefijo excluido (`excluded title prefix`) o el texto no llega al largo mínimo (`text too short`). Correrlo de nuevo
-no repite ni cambia lo guardado. Necesita la base migrada (`lugen migrate`). Al terminar escribe
+prefijo excluido (`excluded title prefix`) o el texto no llega al largo mínimo (`text too short`). En la misma
+transacción encola un trabajo de `filter` por cada nota `ingested`, que después procesa `lugen drain filter`; las
+guardadas antes de que existiera la cola no tienen trabajo y se juzgan con `lugen run filter`. Correrlo de nuevo no
+repite ni cambia lo guardado, ni encola otra vez. Necesita la base migrada (`lugen migrate`). Al terminar escribe
 `ingest: <perfil>: <n> new, <n> rejected, <n> already known, <n> ignored`; las ignoradas son las viejas, las de fecha
 futura y las que no traen fecha, título o URL válidos, y no se guardan. Lee hasta 20 páginas del feed: si quedaban más,
 guarda lo leído y avisa en stderr con `ingest warning: `. Guarda todo o nada: sale con 1, sin guardar, si la
@@ -50,9 +53,20 @@ tiene `filter`, si la base falla, si Claude no está disponible o no responde co
 segundos, y los que dejó a medias un proceso muerto, recién cuando pasaron más de 70 segundos desde que empezó el
 intento: antes no se distinguen de los de otro proceso vivo. No espera los que tienen una hora futura más lejana
 ni los que está corriendo otro proceso. Al terminar escribe `drain: <etapa>: <n> completed, <m> failed`. Sale con 1 si
-algún trabajo falló (con la causa de uno en stderr) o si no pudo llegar al final: configuración inválida, base
-caída o sin migrar, una señal o más de 5 minutos. Todavía ningún comando encola trabajos: sin cargar uno a mano
-en `river_job`, informa cero.
+algún trabajo falló (con la causa de uno en stderr) o si no pudo llegar al final: configuración o un perfil inválido
+(una línea `profile error: ` por error, sin tocar la base, también en `drain dummy`), base caída o sin migrar, una
+señal o más de 5 minutos. Si no llega al final no escribe el conteo, aunque haya procesado trabajos.
+
+`lugen drain filter` juzga las notas que encoló `lugen ingest`, de a una para que cada una se compare con las ya
+aceptadas, y las deja como `run filter`; un rechazo cuenta como completado. Una nota que ya no está en `ingested` se
+completa sin preguntar. Cuando algo falla:
+
+| Caso | Qué pasa |
+|---|---|
+| Claude no está disponible (sin sesión, límite de uso, sin `claude` instalado o sin respuesta en 60 segundos) | A la tercera pregunta seguida termina con `drain error: ` y exit 1. Las notas siguen en `ingested` con su trabajo pendiente y sin gastar intentos: alcanza con correrlo más tarde |
+| Claude responde sin el formato | Vuelve a preguntar, hasta 3 intentos; después la nota queda `failed` con motivo `no structured answer` |
+| La nota no tiene artículo, o su perfil no existe o no tiene `filter` | Queda `failed` sin preguntar, con motivo `no article`, `unknown profile` o `no filter in the profile` |
+| La base falla al leer la nota, o al guardar el juicio o el paso a `failed` | Cuenta como fallido, la nota sigue en `ingested` y su trabajo se reintenta. Si era el último intento, se puede volver a correr a los 10 minutos. Si la base se cayó y no pudo ni anotar la falla, lo retoma un `drain` posterior, pasados más de 70 segundos; solo si eso agota los 3 intentos el trabajo se descarta, y la nota se juzga con `lugen run filter` |
 
 ## Configuración
 
@@ -96,8 +110,8 @@ La fuente entera es opcional: sin `source`, el perfil es válido y no tiene fuen
 | `source.excluded_title_prefixes` | lista de prefijos de título a excluir, ninguno vacío; entre comillas si llevan `:` o `#` (`"APOD:"`) | no (default: ninguno) |
 | `source.min_text_length` | entero desde 1: el largo mínimo del texto, en caracteres | sí |
 
-`filter` también es opcional: sin él, el perfil es válido y `lugen run filter` no procesa sus notas. Si está, los dos
-campos son obligatorios:
+`filter` también es opcional: sin él, el perfil es válido, `lugen run filter` no procesa sus notas y
+`lugen drain filter` las deja en `failed`. Si está, los dos campos son obligatorios:
 
 | Campo | Valores |
 |---|---|
