@@ -1,0 +1,37 @@
+# CA17: SIGTERM ends a lugen run filter that waits for another lugen that is saving an accepted note of the same
+# profile, while that one still has not finished; the note stays as it was for a later run.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested OTHER webb.json
+seednote astro-es ingested ITEM water.json
+fakeclaude good.json
+holdsave $OTHER
+env PGAPPNAME=lugen-waiting
+
+! exec lugen run filter --item $ITEM &
+waitblocked lugen-waiting
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Arun error: [^\n]+\n\z'
+itemstatus $ITEM ingested
+itemreason $ITEM none
+emptytable filter_results
+
+finishsave
+itemstatus $OTHER filtered
+exitcode 0 lugen run filter --item $ITEM
+stdout '\Arun: filter: item '$ITEM': filtered\n\z'
+! stderr .
+itemstatus $ITEM filtered
+
+-- webb.json --
+{"Title":"Webb finds water","Text":"SECRET-TEXT-1"}
+
+-- water.json --
+{"Title":"Water found by Webb","Text":"SECRET-TEXT-2"}
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

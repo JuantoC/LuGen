@@ -36,6 +36,7 @@ type scriptState struct {
 	fifos      map[string]int
 	lock       *pgx.Conn
 	feed       *feedServer
+	save       *heldSave
 }
 
 func newScriptState() *scriptState {

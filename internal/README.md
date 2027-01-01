@@ -45,7 +45,8 @@ base migrada y un perfil con sección `filter`. Cada corrida hace una sola pregu
 espera hasta 60 segundos. Al terminar escribe `run: filter: item <id>: <estado>`; si el filtro ya había decidido la nota,
 informa su estado sin volver a preguntar. Sale con 1, y deja la nota como estaba, si la configuración o un perfil es
 inválido, si el ítem no existe, no tiene nota o está en un estado que el filtro no procesa, si su perfil no existe o no
-tiene `filter`, si la base falla, si Claude no está disponible o no responde con el formato, o con una señal.
+tiene `filter`, si la base falla, si Claude no está disponible o no responde con el formato, si mientras tanto otro
+proceso aceptó otra nota del mismo perfil (hay que volver a correrlo, para compararla también con esa), o con una señal.
 
 `lugen drain <etapa>` procesa los trabajos de la cola de esa etapa que ya se pueden correr o que vencen en
 segundos, y los que dejó a medias un proceso muerto, recién cuando pasaron más de 70 segundos desde que empezó el
@@ -63,7 +64,8 @@ termina con exit 1 y alcanza con volver a correrlo. Cuando algo falla:
 | Caso | Qué pasa |
 |---|---|
 | Claude no está disponible (sin sesión, límite de uso, sin `claude` instalado o sin respuesta en 60 segundos) | A la tercera pregunta seguida termina con `drain error: ` y exit 1. Las notas siguen en `ingested` con su trabajo pendiente y sin gastar intentos: alcanza con correrlo más tarde |
-| Claude responde sin el formato | Vuelve a preguntar, hasta 3 intentos; después la nota queda `failed` con motivo `no structured answer` |
+| Claude responde sin el formato, o agota sus propios reintentos sin lograrlo | Vuelve a preguntar, hasta 3 intentos; después la nota queda `failed` con motivo `no structured answer` |
+| Mientras Claude respondía, otro proceso aceptó otra nota del mismo perfil | Si Claude aceptó la nota, no guarda ese juicio: vuelve a preguntar en el mismo `drain`, ya con el título nuevo. No gasta un intento ni cuenta como fallido |
 | La nota no tiene artículo, o su perfil no existe o no tiene `filter` | Queda `failed` sin preguntar, con motivo `no article`, `unknown profile` o `no filter in the profile` |
 | La base falla al leer la nota, o al guardar el juicio o el paso a `failed` | Cuenta como fallido, la nota sigue en `ingested` y su trabajo se reintenta. Si era el último intento, se puede volver a correr a los 10 minutos. Si la base se cayó y no pudo ni anotar la falla, lo retoma un `drain` posterior, pasados más de 70 segundos; solo si eso agota los 3 intentos el trabajo se descarta, y la nota se juzga con `lugen run filter` |
 

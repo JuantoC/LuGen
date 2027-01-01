@@ -182,7 +182,7 @@ func (w *Worker) saveAndComplete(ctx context.Context, current attempt, decided d
 		return nil
 	})
 	if err != nil {
-		return current.keepJob(ctx, fmt.Errorf("save the judgment of content item %d: %w", current.itemID(), err))
+		return current.afterFailedSave(ctx, err)
 	}
 	return nil
 }
@@ -225,6 +225,13 @@ func (a attempt) askAgain(ctx context.Context) error {
 		return fmt.Errorf("count the question without an answer: %w", err)
 	}
 	return fmt.Errorf("ask again: %w", river.JobSnooze(noAnswerRetryWait))
+}
+
+func (a attempt) afterFailedSave(ctx context.Context, cause error) error {
+	if errors.Is(cause, errAcceptedMeanwhile) {
+		return returnToQueue()
+	}
+	return a.keepJob(ctx, fmt.Errorf("save the judgment of content item %d: %w", a.itemID(), cause))
 }
 
 // keepJob postpones the job in its last attempt, because River would discard it, or ask again in the same drain. River

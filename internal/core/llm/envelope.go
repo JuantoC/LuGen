@@ -8,12 +8,18 @@ import (
 	"strings"
 )
 
-const maxCauseCharacters = 200
+const (
+	maxCauseCharacters = 200
+	// retriesExhausted is the subtype when claude used up its own retries without meeting the schema. It comes with
+	// is_error and exit 1, but the service worked.
+	retriesExhausted = "error_max_structured_output_retries"
+)
 
 var errUnexpectedOutput = errors.New("output is not the expected JSON")
 
-// envelope leaves out subtype, which says success even when claude reports an error.
+// envelope uses Subtype only for retriesExhausted: it says success even when claude reports an error.
 type envelope struct {
+	Subtype          string           `json:"subtype"`
 	IsError          *bool            `json:"is_error"`
 	Result           string           `json:"result"`
 	StructuredOutput *json.RawMessage `json:"structured_output"`
@@ -22,7 +28,10 @@ type envelope struct {
 // readAnswer never quotes the output, which can repeat the question, except for the cause of a reported error.
 func readAnswer(output []byte, exit *os.ProcessState) (json.RawMessage, error) {
 	reply, err := decodeEnvelope(output)
-	if err == nil && *reply.IsError {
+	if reply.Subtype == retriesExhausted {
+		return nil, ErrNoAnswer
+	}
+	if reply.hasError() {
 		return nil, fmt.Errorf("%w: claude reported an error (%s)%s", ErrUnavailable, exit, causeSuffix(reply.Result))
 	}
 	if !exit.Success() {
@@ -40,6 +49,10 @@ func decodeEnvelope(output []byte) (envelope, error) {
 		return envelope{}, errUnexpectedOutput
 	}
 	return reply, nil
+}
+
+func (e envelope) hasError() bool {
+	return e.IsError != nil && *e.IsError
 }
 
 func (e envelope) answer() (json.RawMessage, error) {

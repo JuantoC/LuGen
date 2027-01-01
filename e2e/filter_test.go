@@ -131,11 +131,13 @@ FROM filter_results ORDER BY content_item_id`
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[filterResult])
 }
 
-// installFakeClaude puts first in the PATH a claude that records each run and then follows the steps.
+// installFakeClaude puts first in the PATH a claude that records each run, adds its question as a line of the file
+// questions and then follows the steps.
 func installFakeClaude(ts *testscript.TestScript, steps string) {
 	dir := ts.MkAbs(claudeDir)
 	ts.Check(os.MkdirAll(dir, 0o750))
-	script := fmt.Sprintf("#!/bin/sh\ndir='%s'\necho run >> \"$dir/runs\"\ncat > \"$dir/question\"\n%s\n", dir, steps)
+	script := fmt.Sprintf("#!/bin/sh\ndir='%s'\necho run >> \"$dir/runs\"\ncat > \"$dir/question\"\n"+
+		"{ cat \"$dir/question\"; echo; } >> \"$dir/questions\"\n%s\n", dir, steps)
 	//nolint:gosec // G306: a program has to be executable.
 	ts.Check(os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o700))
 	ts.Setenv("PATH", strings.Join([]string{dir, os.Getenv(binDirEnv), os.Getenv("PATH")}, string(os.PathListSeparator)))
@@ -154,13 +156,17 @@ func cmdFakeClaude(ts *testscript.TestScript, neg bool, args []string) {
 }
 
 // cmdFakeClaudeAbout installs a claude that prints the first file if the question has that text, and the second one if
-// not: fakeclaudeabout <text> <file> <other file>.
+// not, ending then with code 0 unless given: fakeclaudeabout <text> <file> <other file> [other code].
 func cmdFakeClaudeAbout(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) != 3 {
-		ts.Fatalf("usage: fakeclaudeabout <text> <file> <other file>")
+	if neg || len(args) < 3 || len(args) > 4 {
+		ts.Fatalf("usage: fakeclaudeabout <text> <file> <other file> [other code]")
 	}
-	installFakeClaude(ts, fmt.Sprintf("if grep -qF '%s' \"$dir/question\"; then cat '%s'; else cat '%s'; fi",
-		args[0], ts.MkAbs(args[1]), ts.MkAbs(args[2])))
+	code := "0"
+	for _, given := range args[3:] {
+		code = given
+	}
+	installFakeClaude(ts, fmt.Sprintf("if grep -qF '%s' \"$dir/question\"; then cat '%s'; else cat '%s'; exit %s; fi",
+		args[0], ts.MkAbs(args[1]), ts.MkAbs(args[2]), code))
 }
 
 // cmdHangClaude installs a claude that never answers: hangclaude.
@@ -179,10 +185,10 @@ func cmdNoClaude(ts *testscript.TestScript, neg bool, args []string) {
 	ts.Setenv("PATH", os.Getenv(binDirEnv))
 }
 
-// cmdWaitClaude waits until the claude of hangclaude has been asked: waitclaude.
+// cmdWaitClaude waits until the claude of hangclaude or heldclaude has been asked: waitclaude.
 func cmdWaitClaude(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) != 0 {
-		ts.Fatalf("usage: waitclaude, after hangclaude")
+		ts.Fatalf("usage: waitclaude, after hangclaude or heldclaude")
 	}
 	if !waitForFile(filepath.Join(ts.MkAbs(claudeDir), "ready")) {
 		ts.Fatalf("waitclaude: claude was never asked")

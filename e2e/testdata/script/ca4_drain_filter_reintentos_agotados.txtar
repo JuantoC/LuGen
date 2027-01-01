@@ -1,0 +1,52 @@
+# CA4: three notes for which Claude uses up its own retries get their three questions and end in failed, in a single
+# lugen drain filter that still decides the fourth one. What Claude says in errors is not shown, and a later drain does
+# not ask again.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ONE one.json
+seednote astro-es ingested TWO two.json
+seednote astro-es ingested THREE three.json
+seednote astro-es ingested FOUR four.json
+seedjob filter $ONE $TWO $THREE $FOUR
+fakeclaudeabout '"title":"Fourth story"' good.json exhausted.json 1
+
+exitcode 1 lugen drain filter
+stdout '\Adrain: filter: 1 completed, 3 failed\n\z'
+stderr '\Adrain error: 3 jobs failed: [^\n]*no structured answer[^\n]*\n\z'
+! stderr 'SECRET'
+clauderuns 10
+grep -count=3 '"title":"First story"' fakeclaude/questions
+grep -count=3 '"title":"Second story"' fakeclaude/questions
+grep -count=3 '"title":"Third story"' fakeclaude/questions
+itemstatus $ONE failed
+itemstatus $TWO failed
+itemstatus $THREE failed
+itemstatus $FOUR filtered
+itemreason $ONE 'no structured answer'
+itemreason $TWO 'no structured answer'
+itemreason $THREE 'no structured answer'
+dumpresults
+stdout '\A'$FOUR' \| [^\n]*\n\z'
+
+exitcode 0 lugen drain filter
+stdout '\Adrain: filter: 0 completed, 0 failed\n\z'
+! stderr .
+clauderuns 10
+
+-- one.json --
+{"Title":"First story","Text":"SECRET-TEXT"}
+
+-- two.json --
+{"Title":"Second story","Text":"SECRET-TEXT"}
+
+-- three.json --
+{"Title":"Third story","Text":"SECRET-TEXT"}
+
+-- four.json --
+{"Title":"Fourth story","Text":"SECRET-TEXT"}
+
+-- exhausted.json --
+{"type":"result","subtype":"error_max_structured_output_retries","is_error":true,"errors":["invalid value: SECRET-TEXT"]}
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

@@ -34,6 +34,8 @@ var (
 	ErrStatusNotProcessed = errors.New("filter processes ingested")
 	ErrUnknownProfile     = errors.New("unknown profile")
 	ErrNoFilter           = errors.New("has no filter")
+
+	errAcceptedMeanwhile = errors.New("another note of the profile was accepted meanwhile, run it again")
 )
 
 // Process returns the status the item ends in. It takes the pool because no transaction may be open while Claude answers.
@@ -67,10 +69,13 @@ func (i contentItem) isDecided() bool {
 	return i.hasResult && i.status != statusIngested
 }
 
+// decision holds only for the covered notes that Claude compared the article with.
 type decision struct {
 	judgment
 	status       string
 	statusReason string
+	profile      string
+	covered      []acceptedNote
 }
 
 func (d decision) isAccepted() bool {
@@ -88,7 +93,7 @@ func judge(
 	if err != nil {
 		return decision{}, err
 	}
-	covered, err := acceptedTitles(ctx, pool, note.profile, itemID)
+	covered, err := acceptedNotes(ctx, pool, note.profile, itemID)
 	if err != nil {
 		return decision{}, err
 	}
@@ -96,7 +101,9 @@ func judge(
 	if err != nil {
 		return decision{}, fmt.Errorf("judge content item %d: %w", itemID, err)
 	}
-	return decide(answer, profile.Filter.MinScore), nil
+	decided := decide(answer, profile.Filter.MinScore)
+	decided.profile, decided.covered = note.profile, covered
+	return decided, nil
 }
 
 func profileWithFilter(loaded []profiles.Profile, name string) (profiles.Profile, error) {
@@ -111,9 +118,9 @@ func profileWithFilter(loaded []profiles.Profile, name string) (profiles.Profile
 }
 
 func ask(
-	ctx context.Context, client llm.Client, profile profiles.Profile, note article, covered []string,
+	ctx context.Context, client llm.Client, profile profiles.Profile, note article, covered []acceptedNote,
 ) (judgment, error) {
-	question, err := newQuestion(profile, note, covered)
+	question, err := newQuestion(profile, note, titlesOf(covered))
 	if err != nil {
 		return judgment{}, err
 	}
@@ -126,10 +133,10 @@ func ask(
 
 func decide(judged judgment, minScore int) decision {
 	if judged.repeats {
-		return decision{judged, statusRejected, reasonRepeatedStory}
+		return decision{judgment: judged, status: statusRejected, statusReason: reasonRepeatedStory}
 	}
 	if judged.score < minScore {
-		return decision{judged, statusRejected, reasonScoreTooLow}
+		return decision{judgment: judged, status: statusRejected, statusReason: reasonScoreTooLow}
 	}
-	return decision{judged, statusFiltered, ""}
+	return decision{judgment: judged, status: statusFiltered}
 }

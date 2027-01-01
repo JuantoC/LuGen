@@ -1,0 +1,38 @@
+# CA5: if another lugen accepts a note while lugen drain filter waits for Claude, the answer that accepts is not saved:
+# the same drain asks again with the new title among the covered ones, and saves the second answer.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ITEM water.json
+seednote astro-es ingested OTHER webb.json
+seedjob filter $ITEM
+heldclaude 'Water found by Webb' good.json repeated.json good.json
+
+exec lugen drain filter &
+waitclaude
+killafter 40s
+exitcode 0 lugen run filter --item $OTHER
+releaseclaude
+wait
+exited 0
+stdout '\Adrain: filter: 1 completed, 0 failed\n\z'
+! stderr .
+
+clauderuns 3
+grep -count=2 '"title":"Water found by Webb"' fakeclaude/questions
+grep -count=1 '"covered_titles":\["Webb finds water"\]' fakeclaude/questions
+itemstatus $OTHER filtered
+itemstatus $ITEM rejected
+itemreason $ITEM 'repeated story'
+stagejobs filter 1 completed
+
+-- webb.json --
+{"Title":"Webb finds water","Text":"SECRET-TEXT-1"}
+
+-- water.json --
+{"Title":"Water found by Webb","Text":"SECRET-TEXT-2"}
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}
+
+-- repeated.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":true,"reason":"Un juicio privado."}}

@@ -4,13 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const coveredWindow = 14 * 24 * time.Hour
+const (
+	coveredWindow = 14 * 24 * time.Hour
+	// acceptanceLockClass goes in a lock of two keys, and is not the class that the ingestion uses for its profiles.
+	acceptanceLockClass int32 = 2
+)
 
 type article struct {
 	profile     string
@@ -46,10 +51,28 @@ func readArticle(ctx context.Context, pool *pgxpool.Pool, itemID int64) (article
 	return note, nil
 }
 
-// acceptedTitles also checks the status: a person may discard an accepted item or send it back for a new judgment.
-func acceptedTitles(ctx context.Context, pool *pgxpool.Pool, profile string, exceptItemID int64) ([]string, error) {
+type acceptedNote struct {
+	ItemID int64
+	Title  string
+}
+
+func titlesOf(notes []acceptedNote) []string {
+	titles := make([]string, len(notes))
+	for i, n := range notes {
+		titles[i] = n.Title
+	}
+	return titles
+}
+
+// querier is the pool before the question, and the transaction that saves after it.
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// acceptedNotes also checks the status: a person may discard an accepted item or send it back for a new judgment.
+func acceptedNotes(ctx context.Context, from querier, profile string, exceptItemID int64) ([]acceptedNote, error) {
 	const query = `
-SELECT a.title
+SELECT r.content_item_id, a.title
 FROM filter_results r
 JOIN content_items i ON i.id = r.content_item_id
 JOIN articles a ON a.content_item_id = r.content_item_id
@@ -58,12 +81,12 @@ WHERE a.profile = $1 AND r.content_item_id <> $2 AND r.judged_at >= now() - $3::
 ORDER BY r.judged_at, r.content_item_id`
 	notCovered := []string{statusIngested, statusRejected}
 	// CollectRows also returns the error of Query.
-	rows, _ := pool.Query(ctx, query, profile, exceptItemID, coveredWindow, notCovered)
-	titles, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	rows, _ := from.Query(ctx, query, profile, exceptItemID, coveredWindow, notCovered)
+	notes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[acceptedNote])
 	if err != nil {
 		return nil, fmt.Errorf("read the accepted titles of profile %q: %w", profile, err)
 	}
-	return titles, nil
+	return notes, nil
 }
 
 // readCommitted overrides a stricter level, set in the database or its URL, which would turn losing the race into a
@@ -87,6 +110,10 @@ func save(ctx context.Context, pool *pgxpool.Pool, itemID int64, decided decisio
 }
 
 func saveIfIngested(ctx context.Context, tx pgx.Tx, itemID int64, decided decision) (string, error) {
+	// Before the item: two processes with the same one would wait for each other.
+	if err := lockAcceptances(ctx, tx, decided); err != nil {
+		return "", err
+	}
 	isMoved, err := moveIfIngested(ctx, tx, itemID, decided.status, decided.statusReason)
 	if err != nil {
 		return "", err
@@ -94,7 +121,40 @@ func saveIfIngested(ctx context.Context, tx pgx.Tx, itemID int64, decided decisi
 	if !isMoved {
 		return readStatus(ctx, tx, itemID)
 	}
+	if err := requireUpToDate(ctx, tx, itemID, decided); err != nil {
+		return "", err
+	}
 	return decided.status, saveResult(ctx, tx, itemID, decided)
+}
+
+// lockAcceptances goes in its own statement: requireUpToDate has to see what the process that held the lock committed.
+func lockAcceptances(ctx context.Context, tx pgx.Tx, decided decision) error {
+	if !decided.isAccepted() {
+		return nil
+	}
+	const query = "SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))"
+	if _, err := tx.Exec(ctx, query, acceptanceLockClass, decided.profile); err != nil {
+		return fmt.Errorf("wait for the other notes of the profile: %w", err)
+	}
+	return nil
+}
+
+// requireUpToDate compares by item: another note may have the title of one that Claude did see.
+func requireUpToDate(ctx context.Context, tx pgx.Tx, itemID int64, decided decision) error {
+	if !decided.isAccepted() {
+		return nil
+	}
+	current, err := acceptedNotes(ctx, tx, decided.profile, itemID)
+	if err != nil {
+		return err
+	}
+	isNew := func(n acceptedNote) bool {
+		return !slices.ContainsFunc(decided.covered, func(seen acceptedNote) bool { return seen.ItemID == n.ItemID })
+	}
+	if slices.ContainsFunc(current, isNew) {
+		return errAcceptedMeanwhile
+	}
+	return nil
 }
 
 // moveIfIngested tells whether it moved the item: another process may have done it first.

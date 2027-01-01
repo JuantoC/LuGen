@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	// maxWorkers is 1 because two notes of the same story, judged at once, would not see each other.
+	// maxWorkers is 1 because a job that depends on what the others decided, as in filter, would have to run again.
 	maxWorkers   = 1
 	pollInterval = 100 * time.Millisecond
 	// rescueStuckJobsAfter has to stay above the Timeout of every worker, or River rescues jobs that still run.

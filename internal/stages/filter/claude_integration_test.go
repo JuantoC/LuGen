@@ -126,10 +126,16 @@ func (f fakeClaude) waitAsked(t *testing.T, done <-chan outcome) {
 // waitQuestion waits until claude has a question that it holds; it fails if what asks ends before that.
 func waitQuestion[T any](t *testing.T, f fakeClaude, done <-chan T) {
 	t.Helper()
+	waitRecord(t, f, "ready", done)
+}
+
+// waitRecord waits until claude leaves that file, which it does once it has the question.
+func waitRecord[T any](t *testing.T, f fakeClaude, name string, done <-chan T) {
+	t.Helper()
 	limit := time.After(stepLimit)
 	ticker := time.NewTicker(pollEvery)
 	defer ticker.Stop()
-	for !f.isReady() {
+	for !f.left(name) {
 		select {
 		case got := <-done:
 			t.Fatalf("ended with %v before claude answered, want it to ask and wait", got)
@@ -140,8 +146,8 @@ func waitQuestion[T any](t *testing.T, f fakeClaude, done <-chan T) {
 	}
 }
 
-func (f fakeClaude) isReady() bool {
-	_, err := os.Stat(filepath.Join(f.rec, "ready"))
+func (f fakeClaude) left(name string) bool {
+	_, err := os.Stat(filepath.Join(f.rec, name))
 	return err == nil
 }
 
