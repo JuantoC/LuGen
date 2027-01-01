@@ -1,0 +1,13 @@
+# CA1: dummy is a stage as unknown as any other: a usage error of one line that names it. The database is down: a
+# command that gets as far as using it reports a run error or a drain error instead.
+# It is down behind a socket that does not exist: .claude/bin/rojo.py reads a refused TCP connection as the test
+# database being down.
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@localhost/lugen?host=/nonexistent
+
+exitcode 1 lugen run dummy --item 1
+! stdout .
+stderr '\AError: [^\n]*dummy[^\n]*\n\z'
+
+exitcode 1 lugen drain dummy
+! stdout .
+stderr '\AError: [^\n]*dummy[^\n]*\n\z'

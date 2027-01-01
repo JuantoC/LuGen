@@ -20,6 +20,8 @@ const (
 	defaultMode = "private"
 
 	lowestMinTextLength = 1
+	lowestMinScore      = 1
+	highestMinScore     = 5
 )
 
 //go:embed channels/*.yaml
@@ -31,6 +33,7 @@ type Profile struct {
 	Language string  `yaml:"language"`
 	Publish  Publish `yaml:"publish"`
 	Source   *Source `yaml:"source"`
+	Filter   *Filter `yaml:"filter"`
 }
 
 type Publish struct {
@@ -44,6 +47,11 @@ type Source struct {
 	Credit                string   `yaml:"credit"`
 	ExcludedTitlePrefixes []string `yaml:"excluded_title_prefixes"`
 	MinTextLength         int      `yaml:"min_text_length"`
+}
+
+type Filter struct {
+	Audience string `yaml:"audience"`
+	MinScore int    `yaml:"min_score"`
 }
 
 // UnmarshalYAML covers what the decoder accepts silently: nulls dropped from a []string and 1.000 read as the integer 1.
@@ -60,11 +68,34 @@ func (s *Source) UnmarshalYAML(unmarshal func(any) error) error {
 	if err := unmarshal(&written); err != nil {
 		return err
 	}
-	if _, isDecimal := written.MinTextLength.(float64); isDecimal {
-		return errors.New("source.min_text_length must be an integer without a decimal point or exponent")
+	if err := rejectDecimal("source.min_text_length", written.MinTextLength); err != nil {
+		return err
 	}
 	if slices.Contains(written.Prefixes, nil) {
 		s.ExcludedTitlePrefixes = append(s.ExcludedTitlePrefixes, "")
+	}
+	return nil
+}
+
+// UnmarshalYAML covers what the decoder accepts silently: 1.000 read as the integer 1.
+func (f *Filter) UnmarshalYAML(unmarshal func(any) error) error {
+	type plainFilter Filter
+	if err := unmarshal((*plainFilter)(f)); err != nil {
+		return err
+	}
+	var written struct {
+		MinScore  any            `yaml:"min_score"`
+		OtherKeys map[string]any `yaml:",inline"`
+	}
+	if err := unmarshal(&written); err != nil {
+		return err
+	}
+	return rejectDecimal("filter.min_score", written.MinScore)
+}
+
+func rejectDecimal(field string, written any) error {
+	if _, isDecimal := written.(float64); isDecimal {
+		return fmt.Errorf("%s must be an integer without a decimal point or exponent", field)
 	}
 	return nil
 }
@@ -144,7 +175,7 @@ func (p Profile) validate() error {
 		{"publish.mode", choiceProblem(p.Publish.Mode, "must be private, unlisted or public", "private", "unlisted", "public")},
 	}
 	var errs []error
-	for _, f := range append(problems, p.Source.problems()...) {
+	for _, f := range slices.Concat(problems, p.Source.problems(), p.Filter.problems()) {
 		if f.problem != "" {
 			errs = append(errs, fmt.Errorf("%s: %s: %s", p.Name, f.field, f.problem))
 		}
@@ -162,6 +193,16 @@ func (s *Source) problems() []fieldProblem {
 		{"source.credit", requiredProblem(s.Credit)},
 		{"source.excluded_title_prefixes", prefixesProblem(s.ExcludedTitlePrefixes)},
 		{"source.min_text_length", minTextLengthProblem(s.MinTextLength)},
+	}
+}
+
+func (f *Filter) problems() []fieldProblem {
+	if f == nil {
+		return nil
+	}
+	return []fieldProblem{
+		{"filter.audience", requiredProblem(f.Audience)},
+		{"filter.min_score", minScoreProblem(f.MinScore)},
 	}
 }
 
@@ -197,6 +238,13 @@ func prefixesProblem(prefixes []string) string {
 func minTextLengthProblem(length int) string {
 	if length < lowestMinTextLength {
 		return fmt.Sprintf("must be at least %d, got %d", lowestMinTextLength, length)
+	}
+	return ""
+}
+
+func minScoreProblem(score int) string {
+	if score < lowestMinScore || score > highestMinScore {
+		return fmt.Sprintf("must be from %d to %d, got %d", lowestMinScore, highestMinScore, score)
 	}
 	return ""
 }

@@ -1,0 +1,41 @@
+# CA6: if another lugen accepts a note while lugen run filter waits for Claude, an answer that accepts is not saved: it
+# ends with one line that says so without showing any note, and running it again asks with the new title.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ITEM water.json
+seednote astro-es ingested OTHER webb.json
+heldclaude 'Water found by Webb' good.json good.json good.json
+
+! exec lugen run filter --item $ITEM &
+waitclaude
+killafter 20s
+exitcode 0 lugen run filter --item $OTHER
+releaseclaude
+wait
+exited 1
+! stdout .
+stderr '\Arun error: [^\n]*another note of the profile was accepted meanwhile, run it again[^\n]*\n\z'
+! stderr '(?i)webb|water|SECRET|privado'
+clauderuns 2
+itemstatus $ITEM ingested
+itemreason $ITEM none
+dumpresults
+stdout '\A'$OTHER' \| [^\n]*\n\z'
+
+exitcode 0 lugen run filter --item $ITEM
+stdout '\Arun: filter: item '$ITEM': filtered\n\z'
+! stderr .
+clauderuns 3
+grep -count=1 '"covered_titles":\["Webb finds water"\]' fakeclaude/questions
+itemstatus $ITEM filtered
+dumpresults
+stdout '(?m)^'$ITEM' \| '
+
+-- webb.json --
+{"Title":"Webb finds water","Text":"SECRET-TEXT-1"}
+
+-- water.json --
+{"Title":"Water found by Webb","Text":"SECRET-TEXT-2"}
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

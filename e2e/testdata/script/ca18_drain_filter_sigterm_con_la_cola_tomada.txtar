@@ -1,0 +1,22 @@
+# CA18: SIGTERM ends a lugen drain filter that waits for the table of the queue, while another session still holds it.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ITEM
+seedjob filter $ITEM
+fakeclaude good.json
+locktable river_job
+
+! exec lugen drain filter &
+waitlocked river_job
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Adrain error: [^\n]+\n\z'
+
+unlocktable
+itemstatus $ITEM ingested
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

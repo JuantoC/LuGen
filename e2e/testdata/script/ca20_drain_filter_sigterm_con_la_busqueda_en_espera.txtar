@@ -1,0 +1,28 @@
+# CA20: SIGTERM ends a lugen drain filter without any job in progress while the search of River for jobs, which River
+# does not cancel, waits for the table of the queue, still held by another session.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ITEM
+seedjob filter $ITEM
+fakeclaude good.json
+# The rejected searches leave River searching, with nothing in progress, when the table is taken.
+rejectfetch
+
+! exec lugen drain filter &
+waitrejected 1
+locktable river_job
+# The search of River, and not the query with which drain looks for pending jobs.
+waitlocked river_job JobGetAvailable
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Adrain error: [^\n]+\n\z'
+
+unlocktable
+itemstatus $ITEM ingested
+clauderuns 0
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

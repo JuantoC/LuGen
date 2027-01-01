@@ -1,0 +1,57 @@
+# CA16: an item that does not exist, has no note, or is in another status without a judgment of the filter gives one
+# line that says so, without asking Claude and with the item as it was. The status goes before the missing note.
+resetdb
+exitcode 0 lugen migrate
+fakeclaude good.json
+
+exitcode 1 lugentest run filter --item 999999
+! stdout .
+stderr '\Arun error: content item 999999 not found\n\z'
+
+seeditem ingested BARE
+exitcode 1 lugentest run filter --item $BARE
+! stdout .
+stderr '\Arun error: content item '$BARE' has no article\n\z'
+itemstatus $BARE ingested
+
+seednote astro ingested DISCARDED
+setstatus $DISCARDED rejected 'text too short'
+exitcode 1 lugentest run filter --item $DISCARDED
+! stdout .
+stderr '\Arun error: content item '$DISCARDED' is rejected, filter processes ingested\n\z'
+itemstatus $DISCARDED rejected
+itemreason $DISCARDED 'text too short'
+
+seednote astro failed FAILED
+exitcode 1 lugentest run filter --item $FAILED
+! stdout .
+stderr '\Arun error: content item '$FAILED' is failed, filter processes ingested\n\z'
+itemstatus $FAILED failed
+
+seednote astro ingested MOVED
+setstatus $MOVED filtered
+exitcode 1 lugentest run filter --item $MOVED
+! stdout .
+stderr '\Arun error: content item '$MOVED' is filtered, filter processes ingested\n\z'
+itemstatus $MOVED filtered
+
+seeditem published BARE_PUBLISHED
+exitcode 1 lugentest run filter --item $BARE_PUBLISHED
+! stdout .
+stderr '\Arun error: content item '$BARE_PUBLISHED' is published, filter processes ingested\n\z'
+itemstatus $BARE_PUBLISHED published
+
+clauderuns 0
+emptytable filter_results
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4

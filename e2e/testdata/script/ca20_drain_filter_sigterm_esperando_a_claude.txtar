@@ -1,0 +1,38 @@
+# CA20: SIGTERM ends a lugen drain filter that waits for Claude, with the note as it was and its job pending; the next
+# drain decides it.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested ITEM
+seedjob filter $ITEM
+hangclaude
+
+! exec lugentest drain filter &
+waitclaude
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Adrain error: [^\n]+\n\z'
+itemstatus $ITEM ingested
+itemreason $ITEM none
+emptytable filter_results
+stagejobs filter 1 available retryable scheduled
+
+fakeclaude good.json
+exitcode 0 lugentest drain filter
+stdout '\Adrain: filter: 1 completed, 0 failed\n\z'
+! stderr .
+itemstatus $ITEM filtered
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4

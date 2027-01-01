@@ -1,0 +1,32 @@
+# CA29: a second lugen drain filter neither waits for nor runs the job that another one has in progress; the first one
+# finishes it when the lock that holds it goes away.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ITEM
+seedjob filter $ITEM
+fakeclaude good.json
+locktable content_items
+
+exec lugen drain filter &first&
+waitlocked content_items
+killlastafter 40s
+
+exec lugen drain filter &second&
+killlastafter 20s
+# wait fails if the command did not exit 0.
+wait second
+stdout '\Adrain: filter: 0 completed, 0 failed\n\z'
+! stderr .
+stagejobs filter 1 running
+everyjob attempt 1
+
+unlocktable
+wait first
+stdout '\Adrain: filter: 1 completed, 0 failed\n\z'
+! stderr .
+itemstatus $ITEM filtered
+stagejobs filter 1 completed
+clauderuns 1
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

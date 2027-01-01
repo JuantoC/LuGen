@@ -35,7 +35,7 @@ DO $$ BEGIN
 	IF current_database() NOT LIKE 'lugen\_test%' THEN
 		RAISE EXCEPTION 'refusing to run on %: its name does not start with lugen_test', current_database();
 	END IF;
-	TRUNCATE articles, content_items;
+	TRUNCATE articles, content_items CASCADE;
 END $$`
 
 const createRejection = `

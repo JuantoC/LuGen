@@ -1,0 +1,37 @@
+# CA22: an invalid profile gives one line per problem in lugen drain filter before it touches the database: the pending
+# jobs stay as they were, and it is the same with the database down.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested NOTE
+seedjob filter $NOTE
+fakeclaude good.json
+
+exitcode 1 lugentest drain filter
+! stdout .
+stderr '\Aprofile error: other: topic: [^\n]+\nprofile error: other: language: [^\n]+\n\z'
+clauderuns 0
+itemstatus $NOTE ingested
+everyjob state available
+everyjob attempt 0
+
+env LUGEN_DATABASE_URL=postgresql://lugen:s3cr3t0@127.0.0.1:1/lugen
+exitcode 1 lugentest drain filter
+! stdout .
+stderr '\Aprofile error: other: topic: [^\n]+\nprofile error: other: language: [^\n]+\n\z'
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4
+
+-- profiles/other.yaml --
+language: fr
+publish:
+  network: youtube

@@ -130,20 +130,22 @@ func (r *reader) finish() (Reading, error) {
 	return Reading{}, ErrNoLongArticle
 }
 
-// Save requires profile.Source. The caller owns tx: it commits or rolls back.
-func Save(ctx context.Context, tx pgx.Tx, profile profiles.Profile, reading Reading) (Result, error) {
+// Save requires profile.Source, and also returns the ids of the new ingested items, in ascending order. The caller owns
+// tx: it commits or rolls back.
+func Save(ctx context.Context, tx pgx.Tx, profile profiles.Profile, reading Reading) (Result, []int64, error) {
 	if err := lockProfile(ctx, tx, profile.Name); err != nil {
-		return Result{}, err
+		return Result{}, nil, err
 	}
 	known, err := knownURLs(ctx, tx, profile.Name, reading.articles)
 	if err != nil {
-		return Result{}, err
+		return Result{}, nil, err
 	}
 	result, unsaved := reading.withoutKnown(known)
-	if err := insertArticles(ctx, tx, profile, reading.ingestedAt, unsaved); err != nil {
-		return Result{}, err
+	ingestedIDs, err := insertArticles(ctx, tx, profile, reading.ingestedAt, unsaved)
+	if err != nil {
+		return Result{}, nil, err
 	}
-	return result, nil
+	return result, ingestedIDs, nil
 }
 
 // withoutKnown counts every article and returns those to store.

@@ -1,0 +1,26 @@
+# CA8: SIGTERM ends a lugen run filter that waits for Claude, with the note as it was.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested ITEM
+hangclaude
+
+! exec lugentest run filter --item $ITEM &
+waitclaude
+killafter 5s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Arun error: [^\n]+\n\z'
+itemstatus $ITEM ingested
+itemreason $ITEM none
+emptytable filter_results
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4

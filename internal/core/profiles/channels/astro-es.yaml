@@ -10,3 +10,6 @@ source:
   excluded_title_prefixes:
     - "APOD:"
   min_text_length: 1200
+filter:
+  audience: público general hispanohablante con curiosidad por el espacio, sin formación científica
+  min_score: 4

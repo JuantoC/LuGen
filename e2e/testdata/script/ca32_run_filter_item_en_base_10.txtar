@@ -1,0 +1,19 @@
+# CA32: --item is read in base 10: a leading zero does not make 010 the octal of 8.
+resetdb
+exitcode 0 lugen migrate
+seeditem ingested ID1 ID2 ID3 ID4 ID5 ID6 ID7
+seednote astro-es ingested EIGHT
+seeditem ingested ID9
+seednote astro-es ingested TEN
+itemstatus 8 ingested
+itemstatus 10 ingested
+fakeclaude good.json
+
+exitcode 0 lugen run filter --item 010
+stdout '\Arun: filter: item 10: filtered\n\z'
+! stderr .
+itemstatus 10 filtered
+itemstatus 8 ingested
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

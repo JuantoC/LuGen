@@ -1,0 +1,33 @@
+# CA12: a note that Claude answers three times out of format ends in failed with its reason, in a single lugen drain
+# filter. A later drain does not ask about it again.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested ITEM
+seedjob filter $ITEM
+fakeclaude unstructured.json
+
+exitcode 1 lugentest drain filter
+stdout '\Adrain: filter: 0 completed, 1 failed\n\z'
+stderr '\Adrain error: 1 jobs failed: [^\n]*no structured answer[^\n]*\n\z'
+clauderuns 3
+itemstatus $ITEM failed
+itemreason $ITEM 'no structured answer'
+emptytable filter_results
+
+exitcode 0 lugentest drain filter
+stdout '\Adrain: filter: 0 completed, 0 failed\n\z'
+! stderr .
+clauderuns 3
+itemstatus $ITEM failed
+
+-- unstructured.json --
+{"type":"result","subtype":"success","is_error":false,"result":"I could not follow the format."}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4

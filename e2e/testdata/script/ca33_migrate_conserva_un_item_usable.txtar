@@ -1,0 +1,21 @@
+# CA33: on a database at schema version 1 that already has an item, lugen migrate applies what is pending and keeps the
+# item: once it has its article, lugen run filter judges it.
+resetdb
+migrateto 1
+seeditem ingested ITEM
+! dbtable articles
+
+exitcode 0 lugen migrate
+stdout '\Amigrations: ok\n\z'
+! stderr .
+itemstatus $ITEM ingested
+
+seedarticle astro-es $ITEM
+fakeclaude good.json
+exitcode 0 lugen run filter --item $ITEM
+stdout '\Arun: filter: item '$ITEM': filtered\n\z'
+! stderr .
+itemstatus $ITEM filtered
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

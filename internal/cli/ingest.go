@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/JuantoC/LuGen/internal/core/profiles"
+	"github.com/JuantoC/LuGen/internal/stages/filter"
 	"github.com/JuantoC/LuGen/internal/stages/ingest"
 )
 
@@ -36,10 +37,9 @@ func (d Deps) runIngest(cmd *cobra.Command, args []string) error {
 		reportConfigErrors(cmd.ErrOrStderr(), d.ConfigErr)
 		return d.ConfigErr
 	}
-	loaded, err := profiles.Load(d.Profiles)
+	loaded, err := d.loadProfiles(cmd)
 	if err != nil {
-		reportProfileErrors(cmd.ErrOrStderr(), err)
-		return fmt.Errorf("load profiles: %w", err)
+		return err
 	}
 	done, err := ingestProfile(cmd.Context(), d.Config.DatabaseURL, loaded, args[0])
 	if err != nil {
@@ -101,9 +101,13 @@ func saveInTransaction(
 	// A stricter level, set in the database or its URL, would hide what the run that held the profile lock committed.
 	options := pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
 	err := pgx.BeginTxFunc(ctx, pool, options, func(tx pgx.Tx) error {
-		var err error
-		if result, err = ingest.Save(ctx, tx, profile, reading); err != nil {
+		saved, ingestedIDs, err := ingest.Save(ctx, tx, profile, reading)
+		if err != nil {
 			return fmt.Errorf("save the articles: %w", err)
+		}
+		result = saved
+		if err := filter.Enqueue(ctx, tx, ingestedIDs); err != nil {
+			return fmt.Errorf("queue the articles: %w", err)
 		}
 		return nil
 	})

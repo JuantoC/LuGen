@@ -1,0 +1,21 @@
+# CA27: a job whose kind no worker handles does not stop the others nor keep lugen drain filter running: it counts as
+# failed, and stderr has a single line that names the kind.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested OLD
+seednote astro-es ingested ITEM
+enqueuekind filter_before_rename $OLD
+seedjob filter $ITEM
+fakeclaude good.json
+
+! exec lugen drain filter &
+killafter 20s
+wait
+exited 1
+stdout '\Adrain: filter: 1 completed, 1 failed\n\z'
+stderr '\Adrain error: 1 jobs failed: [^\n]*filter_before_rename[^\n]*\n\z'
+itemstatus $ITEM filtered
+itemstatus $OLD ingested
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

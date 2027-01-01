@@ -10,6 +10,6 @@ exitcode 1 lugen drain
 ! stdout .
 stderr '\AError: [^\n]+\n\z'
 
-exitcode 1 lugen drain dummy dummy
+exitcode 1 lugen drain filter filter
 ! stdout .
 stderr '\AError: [^\n]+\n\z'

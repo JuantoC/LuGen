@@ -1,0 +1,25 @@
+# CA19: SIGTERM ends a lugen drain filter that already has a job in progress when another session takes the table of the
+# queue, while that table is still held. River looks for no other job meanwhile, so any query of lugen will do.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ITEM
+seedjob filter $ITEM
+fakeclaude good.json
+locktable content_items
+
+! exec lugen drain filter &
+waitlocked content_items
+locktable river_job
+waitlocked river_job
+killafter 10s
+signal TERM
+wait
+exited 1
+! stdout .
+stderr '\Adrain error: [^\n]+\n\z'
+
+unlocktable
+itemstatus $ITEM ingested
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

@@ -1,0 +1,66 @@
+# CA2: lugen ingest leaves in the queue of filter one job per ingested note, in the order of their ids and with the id
+# as the only argument, and none for the rejected ones. Its output is the one of always.
+resetdb
+exitcode 0 lugen migrate
+servefeed FEED_URL
+feedprofile astro $FEED_URL
+
+exitcode 0 lugentest ingest astro
+stdout '\Aingest: astro: 4 new, 2 rejected, 0 already known, 1 ignored\n\z'
+! stderr .
+jobperitem 4
+everyjob kind filter
+everyjob queue filter
+everyjob max_attempts 3
+everyjob state available
+everyjob attempt 0
+
+-- feed/page1.xml --
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+<title>Test News</title>
+<item>
+<title>Webb looks at a star</title>
+<link>https://news.test/webb/</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>The telescope looked at a star.</p>]]></content:encoded>
+</item>
+<item>
+<title>APOD: a nebula</title>
+<link>https://news.test/apod/</link>
+<pubDate>{{daysAgo 1}}</pubDate>
+<content:encoded><![CDATA[<p>A picture that is long enough.</p>]]></content:encoded>
+</item>
+<item>
+<title>A rover climbs a hill on Mars</title>
+<link>https://news.test/mars/</link>
+<pubDate>{{daysAgo 3}}</pubDate>
+<content:encoded><![CDATA[<p>The rover climbed for two weeks.</p>]]></content:encoded>
+</item>
+<item>
+<title>A crew returns to the Moon</title>
+<link>https://news.test/moon/</link>
+<pubDate>{{daysAgo 6}}</pubDate>
+<content:encoded><![CDATA[<p>Four astronauts and one capsule.</p>]]></content:encoded>
+</item>
+<item>
+<title>Media advisory</title>
+<link>https://news.test/short/</link>
+<pubDate>{{daysAgo 2}}</pubDate>
+<content:encoded><![CDATA[<p>Call us.</p>]]></content:encoded>
+</item>
+<item>
+<title>A probe crosses the solar wind</title>
+<link>https://news.test/sun/</link>
+<pubDate>{{daysAgo 4}}</pubDate>
+<content:encoded><![CDATA[<p>The probe measured the solar wind.</p>]]></content:encoded>
+</item>
+<item>
+<title>An old launch</title>
+<link>https://news.test/old/</link>
+<pubDate>{{daysAgo 8}}</pubDate>
+<content:encoded><![CDATA[<p>This launch was long ago.</p>]]></content:encoded>
+</item>
+</channel>
+</rss>

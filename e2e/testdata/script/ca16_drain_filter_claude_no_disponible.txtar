@@ -1,0 +1,77 @@
+# CA16: without a session, without quota or without claude, lugen drain filter gives up at the third question in a row
+# with one line with the cause, and loses no note: the next drain with a healthy claude decides the five.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested ONE
+seednote astro ingested TWO
+seednote astro ingested THREE
+seednote astro ingested FOUR
+seednote astro ingested FIVE
+seedjob filter $ONE $TWO $THREE $FOUR $FIVE
+
+fakeclaude logged-out.json 1
+exitcode 1 lugentest drain filter
+! stdout .
+stderr '\Adrain error: [^\n]*Not logged in[^\n]*\n\z'
+clauderuns 3
+itemstatus $ONE ingested
+itemstatus $TWO ingested
+itemstatus $THREE ingested
+itemstatus $FOUR ingested
+itemstatus $FIVE ingested
+emptytable filter_results
+stagejobs filter 5 available retryable scheduled
+
+fakeclaude over-limit.json 1
+exitcode 1 lugentest drain filter
+! stdout .
+stderr '\Adrain error: [^\n]*hit your weekly limit[^\n]*\n\z'
+clauderuns 6
+itemstatus $ONE ingested
+itemstatus $TWO ingested
+itemstatus $THREE ingested
+itemstatus $FOUR ingested
+itemstatus $FIVE ingested
+emptytable filter_results
+stagejobs filter 5 available retryable scheduled
+
+noclaude
+exitcode 1 lugentest drain filter
+! stdout .
+stderr '\Adrain error: [^\n]*claude[^\n]*not found[^\n]*\n\z'
+itemstatus $ONE ingested
+itemstatus $TWO ingested
+itemstatus $THREE ingested
+itemstatus $FOUR ingested
+itemstatus $FIVE ingested
+emptytable filter_results
+stagejobs filter 5 available retryable scheduled
+
+fakeclaude good.json
+exitcode 0 lugentest drain filter
+stdout '\Adrain: filter: 5 completed, 0 failed\n\z'
+! stderr .
+clauderuns 11
+itemstatus $ONE filtered
+itemstatus $TWO filtered
+itemstatus $THREE filtered
+itemstatus $FOUR filtered
+itemstatus $FIVE filtered
+
+-- logged-out.json --
+{"type":"result","subtype":"success","is_error":true,"api_error_status":null,"result":"Not logged in"}
+
+-- over-limit.json --
+{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"You've hit your weekly limit · resets 5am"}
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4

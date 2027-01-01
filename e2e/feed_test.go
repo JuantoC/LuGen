@@ -135,14 +135,19 @@ source:
   min_text_length: 20
 `
 
-// cmdFeedProfile gives lugentest a profile whose source is that feed: feedprofile <name> <url>.
+// cmdFeedProfile gives lugentest a profile whose source is that feed, and the sections of the optional file:
+// feedprofile <name> <url> [file].
 func cmdFeedProfile(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) != 2 {
-		ts.Fatalf("usage: feedprofile <name> <url>")
+	if neg || len(args) < 2 || len(args) > 3 {
+		ts.Fatalf("usage: feedprofile <name> <url> [file]")
+	}
+	profile := fmt.Sprintf(profileWithSource, args[1])
+	for _, file := range args[2:] {
+		profile += ts.ReadFile(file)
 	}
 	dir := ts.Getenv(profilesEnv)
 	ts.Check(os.MkdirAll(dir, 0o750))
-	ts.Check(os.WriteFile(filepath.Join(dir, args[0]+".yaml"), fmt.Appendf(nil, profileWithSource, args[1]), 0o600))
+	ts.Check(os.WriteFile(filepath.Join(dir, args[0]+".yaml"), []byte(profile), 0o600))
 }
 
 // cmdDumpItems prints every content item with its article, in the order of their URL. An item without an article

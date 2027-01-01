@@ -34,7 +34,7 @@ DO $$ BEGIN
 	IF current_database() NOT LIKE 'lugen\_test%' THEN
 		RAISE EXCEPTION 'refusing to run on %: its name does not start with lugen_test', current_database();
 	END IF;
-	TRUNCATE articles, content_items;
+	TRUNCATE articles, content_items CASCADE;
 END $$`
 
 func testDatabaseURL() string {
@@ -79,7 +79,7 @@ func run(t *testing.T, pool *pgxpool.Pool, p profiles.Profile, feed *fakeSource,
 	var result ingest.Result
 	err = pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 		var err error
-		result, err = ingest.Save(t.Context(), tx, p, reading)
+		result, _, err = ingest.Save(t.Context(), tx, p, reading)
 		return err
 	})
 	return result, err

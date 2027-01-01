@@ -1,0 +1,22 @@
+# CA1: a note of astro-es, whose minimum score is 4, that Claude scores with 4 ends in filtered. Only that item changes,
+# one fixed line is printed and nothing is queued.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested FIRST
+seednote astro-es ingested SECOND
+fakeclaude good.json
+
+exitcode 0 lugen run filter --item $FIRST
+stdout '\Arun: filter: item '$FIRST': filtered\n\z'
+! stderr .
+itemstatus $FIRST filtered
+itemreason $FIRST none
+itemstatus $SECOND ingested
+itemreason $SECOND none
+dumpresults
+stdout '\A'$FIRST' \| discovery \| 4 \| false \| [^\n]*\n\z'
+clauderuns 1
+emptytable river_job
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}

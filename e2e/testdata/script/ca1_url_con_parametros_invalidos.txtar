@@ -8,10 +8,10 @@ stdout '\Aenv: dev\ndatabase: 127\.0\.0\.1:1/lugen\ndatabase status: error: [^\n
 exitcode 1 lugen migrate
 stderr '\Amigrate error: [^\n]*percent-encoded[^\n]*\n\z'
 ! stderr second
-exitcode 1 lugen run dummy --item 1
+exitcode 1 lugen run filter --item 1
 stderr '\Arun error: [^\n]*percent-encoded[^\n]*\n\z'
 ! stderr second
-exitcode 1 lugen drain dummy
+exitcode 1 lugen drain filter
 stderr '\Adrain error: [^\n]*percent-encoded[^\n]*\n\z'
 ! stderr second
 

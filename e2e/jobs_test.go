@@ -5,41 +5,15 @@ package e2e_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/rogpeppe/go-internal/testscript"
-
-	"github.com/JuantoC/LuGen/internal/core/db"
-	"github.com/JuantoC/LuGen/internal/stages/dummy"
 )
 
-// cmdEnqueue enqueues the job of a stage for one item, as a producer would, with the options that the job
-// itself declares: enqueue dummy <id>.
-func cmdEnqueue(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) != 2 || args[0] != "dummy" {
-		ts.Fatalf("usage: enqueue dummy <id>")
-	}
-	id, err := strconv.ParseInt(args[1], 10, 64)
-	ts.Check(err)
-	job := dummy.JobArgs{ItemID: id}
-	if got := job.Kind(); got != "dummy" {
-		ts.Fatalf("kind of the dummy job = %q, want \"dummy\"", got)
-	}
-	ctx := context.Background()
-	pool, err := db.Connect(ctx, testDatabaseURL())
-	ts.Check(err)
-	defer pool.Close()
-	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
-	ts.Check(err)
-	_, err = client.Insert(ctx, job, nil)
-	ts.Check(err)
-}
-
-// cmdEnqueueKind leaves in the queue of dummy a job of another kind, as one enqueued before a rename:
+// cmdEnqueueKind leaves in the queue of filter a job of another kind, as one enqueued before a rename:
 // enqueuekind <kind> <id>.
 func cmdEnqueueKind(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) != 2 {
@@ -49,28 +23,109 @@ func cmdEnqueueKind(ts *testscript.TestScript, neg bool, args []string) {
 	ts.Check(err)
 	const query = `
 INSERT INTO river_job (kind, queue, max_attempts, args)
-VALUES ($1, 'dummy', 3, jsonb_build_object('item_id', $2::bigint))`
+VALUES ($1, 'filter', 3, jsonb_build_object('item_id', $2::bigint))`
 	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
 		_, err := conn.Exec(ctx, query, args[0], id)
 		return err
 	})
 }
 
-// cmdJobCount asserts how many jobs of the queue of dummy are in any of these states: jobcount <n> <state>...
-func cmdJobCount(ts *testscript.TestScript, neg bool, args []string) {
-	if neg || len(args) < 2 {
-		ts.Fatalf("usage: jobcount <n> <state>...")
+// cmdStageJobs asserts how many jobs of the queue of a stage are in any of these states:
+// stagejobs <stage> <n> <state>...
+func cmdStageJobs(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) < 3 {
+		ts.Fatalf("usage: stagejobs <stage> <n> <state>...")
 	}
-	want, err := strconv.Atoi(args[0])
+	assertStageJobs(ts, args[0], args[1], args[2:])
+}
+
+func assertStageJobs(ts *testscript.TestScript, stage, count string, states []string) {
+	want, err := strconv.Atoi(count)
 	ts.Check(err)
 	var got int
-	const query = "SELECT count(*) FROM river_job WHERE queue = 'dummy' AND state::text = ANY($1)"
+	const query = "SELECT count(*) FROM river_job WHERE queue = $1 AND state::text = ANY($2)"
 	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
-		return conn.QueryRow(ctx, query, args[1:]).Scan(&got)
+		return conn.QueryRow(ctx, query, stage, states).Scan(&got)
 	})
 	if got != want {
-		ts.Fatalf("jobs in %v = %d, want %d", args[1:], got, want)
+		ts.Fatalf("jobs of %s in %v = %d, want %d", stage, states, got, want)
 	}
+}
+
+// cmdSeedJob leaves in the queue of a stage one new job per item, in that order: seedjob <stage> <id>...
+func cmdSeedJob(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) < 2 {
+		ts.Fatalf("usage: seedjob <stage> <id>...")
+	}
+	const query = `
+INSERT INTO river_job (kind, queue, max_attempts, args)
+VALUES ($1::text, $1::text, 3, jsonb_build_object('item_id', $2::text::bigint))`
+	insertJobs(ts, query, args[0], args[1:])
+}
+
+func insertJobs(ts *testscript.TestScript, query, stage string, ids []string) {
+	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
+		for _, id := range ids {
+			if _, err := conn.Exec(ctx, query, stage, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// cmdJobPerItem asserts that the queue of filter has that many jobs, one per ingested item and in the order of their
+// ids, with the id as the only argument: jobperitem <n>.
+func cmdJobPerItem(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 1 {
+		ts.Fatalf("usage: jobperitem <n>")
+	}
+	const query = `
+SELECT
+	(SELECT coalesce(array_agg(args::text ORDER BY id), '{}') FROM river_job WHERE queue = 'filter'),
+	(SELECT coalesce(array_agg(jsonb_build_object('item_id', id)::text ORDER BY id), '{}')
+		FROM content_items WHERE status = 'ingested')`
+	var got, want []string
+	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
+		return conn.QueryRow(ctx, query).Scan(&got, &want)
+	})
+	if strconv.Itoa(len(got)) != args[0] || !slices.Equal(got, want) {
+		ts.Fatalf("arguments of the jobs of filter = %v, want %s jobs: %v", got, args[0], want)
+	}
+}
+
+const rejectEnqueues = `
+CREATE FUNCTION reject_enqueue() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+	RAISE EXCEPTION 'enqueue rejected by the test';
+END $$;
+CREATE TRIGGER reject_enqueue BEFORE INSERT ON river_job FOR EACH ROW EXECUTE FUNCTION reject_enqueue()`
+
+// cmdRejectEnqueue makes Postgres reject every new job until allowenqueue or the end of the script: rejectenqueue.
+func cmdRejectEnqueue(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 0 {
+		ts.Fatalf("usage: rejectenqueue, after lugen migrate")
+	}
+	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, rejectEnqueues)
+		return err
+	})
+	// The integration tests reuse the migrated tables, so the trigger must not outlive the script.
+	ts.Defer(func() { allowEnqueues(ts) })
+}
+
+// cmdAllowEnqueue undoes rejectenqueue: allowenqueue.
+func cmdAllowEnqueue(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 0 {
+		ts.Fatalf("usage: allowenqueue, after rejectenqueue")
+	}
+	allowEnqueues(ts)
+}
+
+func allowEnqueues(ts *testscript.TestScript) {
+	withTestDatabase(ts, func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "DROP FUNCTION IF EXISTS reject_enqueue CASCADE")
+		return err
+	})
 }
 
 // cmdEveryJob asserts that there are jobs and that a column has the same value in all of them:

@@ -1,0 +1,23 @@
+# CA2: a score one below the minimum of the profile leaves the note in rejected with its reason, and exit 0.
+resetdb
+exitcode 0 lugen migrate
+seednote astro ingested ITEM
+fakeclaude low.json
+
+exitcode 0 lugentest run filter --item $ITEM
+stdout '\Arun: filter: item '$ITEM': rejected\n\z'
+! stderr .
+itemstatus $ITEM rejected
+itemreason $ITEM 'score too low'
+
+-- low.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":3,"repeats":false,"reason":"Un juicio privado."}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4

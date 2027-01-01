@@ -79,7 +79,8 @@ func TestCA21_ADatabaseThatStopsAnsweringDoesNotDelayTheEnd(t *testing.T) {
 		args     []string
 	}{
 		{"pg_advisory_xact_lock", []string{"ingest", "astro"}},
-		{"UPDATE content_items", []string{"run", "dummy", "--item", "1"}},
+		// The first time that it reads the note.
+		{"FROM content_items", []string{"run", "filter", "--item", "1"}},
 		{"goose_db_version", []string{"migrate"}},
 		{"river_migration", []string{"migrate"}},
 	} {
@@ -100,7 +101,7 @@ func TestCA21_ADatabaseThatNeverAnswersDoesNotDelayTheEnd(t *testing.T) {
 		args []string
 	}{
 		{"database status: error: ", []string{"config"}},
-		{"run error: ", []string{"run", "dummy", "--item", "1"}},
+		{"run error: ", []string{"run", "filter", "--item", "1"}},
 	} {
 		t.Run(tc.args[0], func(t *testing.T) {
 			waiting, databaseURL := startMuteDatabase(t)

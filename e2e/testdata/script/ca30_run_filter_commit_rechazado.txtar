@@ -1,0 +1,17 @@
+# CA30: the filtered line is true. When Claude has judged the note but Postgres rejects the commit, lugen run filter
+# reports the cause in one run error line instead of a success, and nothing of the judgment is kept.
+resetdb
+exitcode 0 lugen migrate
+seednote astro-es ingested ITEM
+fakeclaude good.json
+rejectcommit
+
+exitcode 1 lugen run filter --item $ITEM
+! stdout .
+stderr '\Arun error: [^\n]*commit rejected by the test[^\n]*\n\z'
+clauderuns 1
+itemstatus $ITEM ingested
+emptytable filter_results
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":5,"repeats":false,"reason":"Un juicio privado."}}

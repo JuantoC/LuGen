@@ -1,0 +1,38 @@
+# CA17: a note whose profile is not loaded, or has no filter section, gives one line with the profile, without asking
+# Claude and with the note as it was.
+resetdb
+exitcode 0 lugen migrate
+seednote gone ingested ORPHAN
+seednote plain ingested PLAIN
+fakeclaude good.json
+
+exitcode 1 lugentest run filter --item $ORPHAN
+! stdout .
+stderr '\Arun error: unknown profile "gone"\n\z'
+itemstatus $ORPHAN ingested
+
+exitcode 1 lugentest run filter --item $PLAIN
+! stdout .
+stderr '\Arun error: profile "plain" has no filter\n\z'
+itemstatus $PLAIN ingested
+
+clauderuns 0
+emptytable filter_results
+
+-- good.json --
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"kind":"discovery","score":4,"repeats":false,"reason":"Un juicio privado."}}
+
+-- profiles/astro.yaml --
+topic: astronomy
+language: es
+publish:
+  network: youtube
+filter:
+  audience: people curious about space
+  min_score: 4
+
+-- profiles/plain.yaml --
+topic: gardening
+language: es
+publish:
+  network: youtube
